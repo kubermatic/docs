@@ -118,7 +118,7 @@ spec:
 | `spec.excludeIPs`    | IPs or IP ranges excluded from dynamic allocation.                                    |
 | `spec.protocol`      | Can be `IPv4`, `IPv6`, or `Dual`.                                                     |
 | `spec.natOutgoing`   | If true, VMs on this subnet will have outbound NAT enabled.                           |
-| `spec.private`       | If true, VMs on this subnet can only reach each other. Traffic to and from other subnets and the internet is blocked, even with `natOutgoing: true`. |
+| `spec.private`       | If true, VMs on this subnet can only reach each other: other subnets and the internet are blocked, whatever NAT is set up. Setting it to false does not give internet access by itself; that needs a NAT gateway, or `natOutgoing: true` on a subnet in the default VPC. |
 | `spec.enableDHCP`    | Enables DHCP services in the subnet.                                                  |
 | `spec.provider`      | Kube-OVN provider of the subnet. Leave it empty: the controller-manager sets it to the subnet's own network attachment, which VMs use to attach. Ignored in KDP projects. |
 
