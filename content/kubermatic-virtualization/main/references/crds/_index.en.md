@@ -694,7 +694,7 @@ SubnetSpec defines the desired state of a Subnet wrapper.
 | enableDHCP | EnableDHCP enables DHCP on this subnet. | bool | false |
 | gatewayType | GatewayType controls the gateway mode: distributed or centralized. | string | false |
 | natOutgoing | NatOutgoing enables NAT for traffic leaving this subnet. | bool | false |
-| private | Private isolates this subnet when true: VMs in it can only reach addresses inside its CIDR. Traffic to and from other subnets and the internet is dropped in both directions, whatever NAT is set up, because the drop happens before the NAT. Kube-OVN implements it with ACLs on the subnet's logical switch. Private only removes access: with it false, internet access still needs a NAT gateway, or NatOutgoing on a subnet in the cluster's default VPC (Kube-OVN ignores NatOutgoing in any other VPC). | bool | false |
+| private | Private, when enabled, isolates the subnet: VMs in it can only communicate with other VMs within the same subnet. Traffic to other subnets or the internet is blocked, regardless of the NAT configuration. | bool | false |
 | provider | Provider is the kube-ovn provider name for this subnet, used to associate it with a NetworkAttachmentDefinition (NAD) via kube-ovn's provider matching. Required for multi-homed pods (e.g. AZ transit NICs). | string | false |
 
 [Back to Group](#v1alpha1)
