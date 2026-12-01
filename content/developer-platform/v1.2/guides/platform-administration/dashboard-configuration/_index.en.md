@@ -21,8 +21,7 @@ The dashboard logs users in with OIDC:
 | `dashboard.config.authentication.oidc.additionalScopes` | Scopes to request on top of `openid`, `email`, `profile` and `groups`. Default: none. |
 
 Only set `additionalScopes` to `['federated:id']`, and only when your identity provider is Dex.
-That scope tells the dashboard which Dex connector a user logged in through, which services can use
-in their [external links]({{< ref "/developer-platform/v1.2/guides/service-providers/configuring-services#linking-to-your-own-ui" >}}).
+That scope tells the dashboard which Dex connector a user logged in through.
 
 {{% notice warning %}}
 Don't set `additionalScopes` for other identity providers. Keycloak, Okta and Entra ID reject a

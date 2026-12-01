@@ -39,41 +39,6 @@ The create and edit forms set what consumers see in the service catalogue:
 | **Logo** | The image on its tile. Upload a PNG, JPG or SVG file of up to 1 MB, or enter a URL. Uploads are stored on the KDP storage server. |
 | **Description** | The full description in the service's details. Markdown is supported. |
 
-### Deprecating a service
-
-To stop new use of a service without removing it, set `spec.catalogMetadata.deprecated: true` on
-the `Service` object with `kubectl`; the dashboard's form has no field for it. The service then
-disappears from the catalogue, and consumers can view and delete existing objects but not create or
-edit them in the dashboard. The API doesn't enforce this, so objects can still be created with
-`kubectl`.
-
-## Linking to your own UI
-
-If your service has its own web interface, add a link to it from the dashboard. Set the
-`catalog.kdp.k8c.io/external-link-url` annotation on the `Service`:
-
-```yaml
-apiVersion: core.kdp.k8c.io/v1alpha1
-kind: Service
-metadata:
-  name: databases.example.com
-  annotations:
-    catalog.kdp.k8c.io/external-link-url: "https://db-console.example.com/{{project}}"
-```
-
-Consumers then see an **Open** button with the service's title on its object list, which opens the
-link in a new tab. The URL can contain two placeholders:
-
-- `{{project}}`: the path of the consumer's organisation or project, such as `root:acme:team-a`.
-  It is inserted as it is, without URL encoding.
-- `{{connector}}`: the identity provider connector the user logged in through. This only works
-  with Dex, and only if the dashboard requests the `federated:id` scope (see
-  [Configuring the Dashboard]({{< ref "/developer-platform/v1.2/guides/platform-administration/dashboard-configuration#login" >}})).
-  If the connector isn't known, the button isn't shown.
-
-The URL must be an absolute `http` or `https` URL, or a path starting with `/` on the dashboard's
-own domain. Anything else is ignored and no button is shown.
-
 ## Restricting where a service can be used
 
 Some services only make sense in an organisation, or only in a project. Set the

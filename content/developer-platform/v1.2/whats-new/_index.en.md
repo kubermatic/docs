@@ -32,8 +32,6 @@ This page lists what changed between KDP 1.1 and 1.2. Use the latest 1.2 patch r
 - **Restricting where a service can be used.** The `catalog.kdp.k8c.io/disallow-workspace-types`
   annotation keeps a service's objects out of organisations or projects. The API rejects them and
   the dashboard shows the service as read-only there.
-- **Link to your own UI.** The `catalog.kdp.k8c.io/external-link-url` annotation adds an
-  **Open** button for your service in the dashboard.
 - **Dynamic form fields.** Forms can fill a field's options from other resources.
 - **Blueprints** support kro collections (`forEach`), and the Blueprint editor's AI assistant is
   on by default.

@@ -40,8 +40,8 @@ instead.
 The **...** menu on the details page and in the object list has these actions, depending on your
 permissions:
 
-- **Edit**: change the object (see below). Not available for objects that are being deleted, for
-  deprecated services, or for services that aren't allowed in this kind of workspace (see below).
+- **Edit**: change the object (see below). Not available for objects that are being deleted, or for
+  services that aren't allowed in this kind of workspace (see below).
 - **Status**: show the raw `status` of the object as JSON.
 - **Secret: \<name\>**, **ConfigMap: \<name\>**, ...: open a related resource.
 - **Delete**: delete the object.
@@ -68,19 +68,9 @@ changes as a merge patch.
 
 #### Services with restrictions
 
-A service can be restricted in two ways. In both cases the object list shows a notice, and you
-can view and delete existing objects but not create or edit them:
-
-- **Deprecated services**: the provider has deprecated the service. Deprecated services are also
-  hidden from the service catalogue.
-- **Services not allowed in this kind of workspace**: the provider has limited the service to
-  organisations or to projects. The notice says the service is not allowed in an organisation or
-  a project. The service also doesn't appear in the catalogue or in **Add Services** there.
-
-#### Opening the service's own dashboard
-
-Some services have their own web interface. If the provider has linked it, an **Open** button with
-the service's name appears on the object list and takes you there.
+A provider can limit a service to organisations or to projects. Where the service isn't allowed,
+the object list shows a notice saying so, and you can view and delete existing objects but not
+create or edit them. The service also doesn't appear in the catalogue or in **Add Services** there.
 
 #### ConfigMaps and Secrets
 

@@ -59,12 +59,8 @@ workspace, and adds them to the general Developer and Member roles. See
 
 ## Restrictions
 
-Providers can limit how their service is used:
-
-- **Deprecated** services disappear from the catalogue, and the dashboard stops creating and
-  editing their objects.
-- **Workspace type restrictions** keep a service out of organisations or out of projects. KDP
-  rejects new objects there.
+Providers can keep a service out of organisations or out of projects. KDP rejects new objects
+there.
 
 See [Configuring Services]({{< ref "/developer-platform/v1.2/guides/service-providers/configuring-services" >}}).
 

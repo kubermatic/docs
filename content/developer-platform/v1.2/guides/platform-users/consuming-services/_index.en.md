@@ -24,8 +24,7 @@ on **Hide added services** to show only services you haven't added yet. You can 
 grid and a table. Click a tile to see its details, including its internal name: the name of the
 `Service` object, which you need to enable the service with `kubectl`.
 
-Deprecated services, and services that aren't allowed in the current kind of workspace, are not
-shown.
+Services that aren't allowed in the current kind of workspace are not shown.
 
 ![Service Catalogue](service-catalog.jpg?classes=shadow,border&height=200 "Service Catalogue page showing the available services")
 
