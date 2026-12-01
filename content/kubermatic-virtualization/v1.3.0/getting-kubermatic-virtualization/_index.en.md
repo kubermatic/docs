@@ -19,6 +19,8 @@ The `kubermatic-virtualization` CLI runs on your workstation and is available fo
 
 The downloader picks the operating system and architecture of the machine it runs on. This choice does not affect the cluster: the nodes run Linux on amd64 either way. On Windows, run the Linux binary in WSL.
 
+macOS and arm64 need `kubermatic-ee-downloader` v1.1.0 or newer (check with `./kubermatic-ee-downloader --version`). Older versions offer Linux amd64 only; run the installation script below again to update.
+
 ## Using the Kubermatic Virtualization Downloader
 
 The recommended way to get Kubermatic Virtualization is through the `kubermatic-ee-downloader` CLI tool. It handles authentication, artifact retrieval, and local installation in a single command.
