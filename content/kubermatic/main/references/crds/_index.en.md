@@ -2402,6 +2402,7 @@ _Appears in:_
 | `pauseReason` _string_ | {{< unsafe >}}PauseReason is the reason why the cluster is not being managed. This field is for informational<br />purpose only and can be set by a user or a controller to communicate the reason for pausing the cluster.{{< /unsafe >}} |
 | `debugLog` _boolean_ | {{< unsafe >}}Enables more verbose logging in KKP's user-cluster-controller-manager.{{< /unsafe >}} |
 | `disableCsiDriver` _boolean_ | {{< unsafe >}}Optional: DisableCSIDriver disables the installation of CSI driver on the cluster<br />If this is true at the data center then it can't be over-written in the cluster configuration{{< /unsafe >}} |
+| `flatcarUpdateOperator` _[FlatcarUpdateOperatorSettings](#flatcarupdateoperatorsettings)_ | {{< unsafe >}}Optional: FlatcarUpdateOperator configures the flatcar-linux-update-operator for this cluster<br />and overrides the datacenter, Seed and KubermaticConfiguration settings.{{< /unsafe >}} |
 | `backupConfig` _[BackupConfig](#backupconfig)_ | {{< unsafe >}}Optional: BackupConfig contains the configuration options for managing the Cluster Backup Velero integration feature.{{< /unsafe >}} |
 | `kyverno` _[KyvernoSettings](#kyvernosettings)_ | {{< unsafe >}}Kyverno holds the configuration for the Kyverno policy management component.<br />Only available in Enterprise Edition.{{< /unsafe >}} |
 | `authorizationConfig` _[AuthorizationConfig](#authorizationconfig)_ | {{< unsafe >}}Optional: AuthorizationConfig to configure the apiserver authorization modes. This feature is in technical preview right now{{< /unsafe >}} |
@@ -3029,6 +3030,7 @@ _Appears in:_
 | `apiServerServiceType` _[ServiceType](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/#servicetype-v1-core)_ | {{< unsafe >}}APIServerServiceType is the service type used for API Server service `apiserver-external` for the user clusters.<br />By default, the type of service that will be used is determined by the `ExposeStrategy` used for the cluster.{{< /unsafe >}} |
 | `authenticationConfiguration` _[AuthenticationConfiguration](#authenticationconfiguration)_ | {{< unsafe >}}AuthenticationConfiguration allows to refer to a Secret that holds the AuthenticationConfiguration that should be applied to all user clusters in the seed by default.{{< /unsafe >}} |
 | `kyverno` _[KyvernoConfigurations](#kyvernoconfigurations)_ | {{< unsafe >}}Kyverno configures the Kyverno policy engine settings at the datacenter level.<br />These settings override seed and global configuration and apply to all user clusters<br />in this datacenter.{{< /unsafe >}} |
+| `flatcarUpdateOperator` _[FlatcarUpdateOperatorSettings](#flatcarupdateoperatorsettings)_ | {{< unsafe >}}FlatcarUpdateOperator configures the flatcar-linux-update-operator for all user clusters in<br />this datacenter. It overrides the seed and global settings; cluster level settings override it.{{< /unsafe >}} |
 
 
 [Back to top](#top)
@@ -4267,6 +4269,29 @@ _Appears in:_
 [Back to top](#top)
 
 
+
+
+
+### FlatcarUpdateOperatorSettings
+
+
+
+FlatcarUpdateOperatorSettings configures the flatcar-linux-update-operator. The same settings
+exist on Cluster, datacenter, Seed and KubermaticConfiguration; the narrowest declared level
+wins, with precedence cluster > datacenter > seed > global.
+
+_Appears in:_
+- [ClusterSpec](#clusterspec)
+- [DatacenterSpec](#datacenterspec)
+- [KubermaticUserClusterConfiguration](#kubermaticuserclusterconfiguration)
+- [SeedSpec](#seedspec)
+
+| Field | Description |
+| --- | --- |
+| `disabled` _boolean_ | {{< unsafe >}}Disabled keeps the flatcar-linux-update-operator and its update-agent out of user clusters in<br />this scope and removes them if already installed. Use it when Flatcar OS updates are managed<br />outside of KKP. If nil, the next broader level decides; clearing it reinstalls the operator.{{< /unsafe >}} |
+
+
+[Back to top](#top)
 
 
 
@@ -5535,6 +5560,7 @@ _Appears in:_
 | `operatingSystemManager` _[OperatingSystemManager](#operatingsystemmanager)_ | {{< unsafe >}}OperatingSystemManager configures the image repo and the tag version for osm deployment.{{< /unsafe >}} |
 | `kubelb` _[KubeLBConfiguration](#kubelbconfiguration)_ | {{< unsafe >}}KubeLB configures the kubeLB component.{{< /unsafe >}} |
 | `kyverno` _[KyvernoConfigurations](#kyvernoconfigurations)_ | {{< unsafe >}}Kyverno configures the Kyverno policy engine settings at the global level.<br />These settings apply to all user clusters unless overridden at seed or datacenter level.{{< /unsafe >}} |
+| `flatcarUpdateOperator` _[FlatcarUpdateOperatorSettings](#flatcarupdateoperatorsettings)_ | {{< unsafe >}}FlatcarUpdateOperator configures the flatcar-linux-update-operator for all user clusters in<br />the installation. Seed, datacenter and cluster level settings override it.{{< /unsafe >}} |
 | `admissionPlugins` _[AdmissionPluginsConfiguration](#admissionpluginsconfiguration)_ | {{< unsafe >}}AdmissionPlugins configures global admission plugin settings for all user clusters.{{< /unsafe >}} |
 | `keyConfiguration` _[KeyConfiguration](#keyconfiguration)_ | {{< unsafe >}}KeyConfiguration selects the algorithm and size of the key material KKP generates<br />for user clusters. The value is stamped into each Cluster when it is created; it<br />therefore only affects clusters created after it is changed, never existing ones.<br />Clusters that already exist are not migrated to a changed value, and cannot be<br />migrated: rotating the key material of a running cluster is not supported yet.<br />This does not cover key material that does not belong to a single user cluster,<br />such as the KKP webhook CA or the VPA admission certificate; those remain<br />RSA-2048 regardless of this setting.<br />The per-cluster OpenVPN and MLA gateway CAs and their certificates are not<br />covered either; they are always ECDSA P-256.{{< /unsafe >}} |
 
@@ -7822,6 +7848,7 @@ _Appears in:_
 | `defaultAPIServerAllowedIPRanges` _string array_ | {{< unsafe >}}DefaultAPIServerAllowedIPRanges defines a set of CIDR ranges that are **always appended**<br />to the API server's allowed IP ranges for all user clusters in this Seed. These ranges<br />provide a security baseline that cannot be overridden by cluster-specific configurations.{{< /unsafe >}} |
 | `auditLogging` _[AuditLoggingSettings](#auditloggingsettings)_ | {{< unsafe >}}Optional: AuditLogging empowers admins to centrally configure Kubernetes API audit logging for all user clusters in the seed (https://kubernetes.io/docs/tasks/debug-application-cluster/audit/ ).{{< /unsafe >}} |
 | `kyverno` _[KyvernoConfigurations](#kyvernoconfigurations)_ | {{< unsafe >}}Kyverno configures the Kyverno policy engine settings at the seed level.<br />These settings apply to all user clusters in this seed.{{< /unsafe >}} |
+| `flatcarUpdateOperator` _[FlatcarUpdateOperatorSettings](#flatcarupdateoperatorsettings)_ | {{< unsafe >}}FlatcarUpdateOperator configures the flatcar-linux-update-operator for all user clusters in<br />this seed. Datacenter and cluster level settings override it.{{< /unsafe >}} |
 
 
 [Back to top](#top)
