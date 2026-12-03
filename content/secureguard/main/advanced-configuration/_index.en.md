@@ -20,7 +20,7 @@ Dex supports multiple connectors, including:
 
 ### Example: Configuring a GitHub Connector
 
-To enable GitHub login for developers, update the `dex.config` section of your `values-production.yaml`.
+To enable GitHub login for developers, update the `dex.config` section of your Helm values file.
 
 ```yaml
 dex:
