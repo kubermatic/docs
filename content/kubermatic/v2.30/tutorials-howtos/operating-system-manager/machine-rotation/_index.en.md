@@ -12,7 +12,7 @@ Machine rotation is required against the following scenarios:
 
 Machine Controller will rotate machines automatically when there is a new `revision` for the MachineDeployment i.e. any change in the `.spec.template` in the MachineDeployment.
 
-OSM in that case will re-generate the OSC and secrets and annotate them with the `revision` number using `machinedeployment.clusters.k8s.io/revision` annotation. Machine Controller waits for the updated secrets and then provisions the machines.
+OSM in that case will re-generate the OSC and secrets and annotate them with the `revision` number using `k8c.io/machine-deployment-revision` annotation. Its value is the MachineDeployment's `machinedeployment.clusters.k8s.io/revision` annotation. Machine Controller waits for the updated secrets and then provisions the machines.
 
 In any other case where a new `revision` is not rolled out against a change in MachineDeployment. Users will have to manually rotate the machines. To perform this rotation for existing MachineDeployments please follow the guide at [Rolling Restart MachineDeployments][rolling-restart].
 
