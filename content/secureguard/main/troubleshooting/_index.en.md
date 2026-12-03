@@ -28,10 +28,23 @@ Managing a distributed secret synchronization engine involves dealing with netwo
   1. Check Dex logs: `kubectl logs -l app.kubernetes.io/name=dex -n secureguard-system`
   2. Ensure the `redirect_uri` configured in your IDP (GitHub, Google, etc.) exactly matches the Dex callback URL.
   3. Verify that clock drift hasn't caused token validation failures (ensure NTP is synced across nodes).
+  4. If you changed `auth.oidc.clientId`, confirm `dex.config.staticClients` has a client with that same `id`. The chart adds the redirect URIs and the client secret only to the static client whose `id` equals `auth.oidc.clientId`, and it raises no error when none matches; the symptom is an unregistered `redirect_uri`.
+
+### Signed Out Again After 8 Hours (`401 Authentication required`)
+- **Cause**: Not an error. The proxy rejects any session cookie that was signed more than 8 hours ago, even if the browser still holds it, and the session does not extend while you work.
+- **Resolution**: Sign in again. See [Security Hardening → Session Security]({{< ref "../security-hardening/#session-security" >}}).
+
+### Install Fails with `auth.oidc.clientSecret is required`
+- **Cause**: The chart requires an OIDC client secret and has no default. The full message is `auth.oidc.clientSecret is required (or set auth.existingSecret)`.
+- **Resolution**: Set `--set auth.oidc.clientSecret="$(openssl rand -hex 32)"`, or point `auth.existingSecret` at your own Secret (and add the matching `SECUREGUARD_OIDC_CLIENT_SECRET` entry to `dex.envVars`). Keep the value and pass the same one on later upgrades. See [Installation → Production Install Example]({{< ref "../installation/#production-install-example" >}}).
+
+### Install Fails with `Dex has no login method`
+- **Cause**: Dex is enabled but nobody could sign in: no connector, the static admin is off (the default), and no own password database.
+- **Resolution**: Configure a connector in `dex.config.connectors` (recommended). For a demo only, set `dex.staticAdmin.enabled=true`. To use your own IdP instead of Dex, set `dex.enabled=false` and `auth.oidc.issuerUrl`. The message lists these options.
 
 ### Lost or Unknown Static Admin Password
-- **Cause**: The Helm chart auto-generates the static admin password — it is never `admin`.
-- **Resolution**: Retrieve it from the release Secret:
+- **Cause**: The static admin only exists if you enabled it (`dex.staticAdmin.enabled=true`; it is off by default). The Helm chart auto-generates its password — it is never `admin`.
+- **Resolution**: Retrieve it from the release Secret (it does not exist when the static admin is off or when you set `dex.staticAdmin.existingSecret`):
   ```bash
   kubectl get secret <release>-dex-admin -n secureguard-system \
     -o jsonpath='{.data.password}' | base64 -d && echo
@@ -40,6 +53,10 @@ Managing a distributed secret synchronization engine involves dealing with netwo
 ### Proxy Pod Crash-Loops on Startup (`OIDC_ISSUER_URL is required`)
 - **Cause**: Authentication is mandatory — the proxy refuses to start without an OIDC issuer. There is no "auth disabled" mode (the old `AUTH_ENABLED` flag was removed).
 - **Resolution**: Set `OIDC_ISSUER_URL` (and the other `OIDC_*` / `SESSION_SECRET` env) on the proxy. With the bundled Dex, this is the in-cluster issuer, e.g. `http://<release>-dex.<namespace>.svc.cluster.local:5556/dex`.
+
+### Proxy Pod Crash-Loops on Startup (`OIDC_CLIENT_SECRET is required`)
+- **Cause**: The proxy no longer has a built-in default client secret and refuses to start without `OIDC_CLIENT_SECRET`. With the Helm chart this value comes from `auth.oidc.clientSecret` or `auth.existingSecret`, and the chart fails the install first, so you only see this when running the proxy outside the chart or with an `auth.existingSecret` whose `oidc-client-secret` key (or the key named in `auth.existingSecretKeys.oidcClientSecret`) is missing or empty.
+- **Resolution**: Set the client secret on the proxy, and use the same value in Dex.
 
 ### Logged In, but Everything Shows `403 Forbidden`
 - **Cause**: Access is enforced per user — the proxy impersonates the logged-in user, so the request is evaluated against *your* Kubernetes RBAC, not the proxy's. A user with no RBAC bindings can authenticate but is denied every resource.
@@ -76,6 +93,26 @@ Managing a distributed secret synchronization engine involves dealing with netwo
   4. **With KMS auto-unseal**, pods unseal themselves on start — a stuck `Sealed: true` points to a KMS connectivity/permission problem; check the pod logs and your cloud KMS access.
   5. Once the threshold is met, the pod will become ready. For restart-resilient production, prefer [KMS auto-unseal]({{< ref "../installation/#automatic-unsealing-with-a-kms-higher-security" >}}).
 
+### Upgrade Fails: `Release ... already runs the bundled OpenBao`
+- **Cause**: `openbao.enabled` now defaults to `false`. Upgrading a release that runs the bundled OpenBao without it would delete the OpenBao StatefulSet, so the chart refuses.
+- **Resolution**: Add `--set openbao.enabled=true` (or `openbao.enabled: true` in your values) to keep it. To remove OpenBao on purpose, add `--set openbao.allowRemoval=true`. See [Upgrade Guides]({{< ref "../upgrade-guides/#openbao-opt-in-and-no-default-eso-store" >}}), including the note that GitOps tools that render offline skip this check.
+
+### Install Fails: `... has been removed` (`eso.vaultSecretStore`, `openbao.kubernetesAuth.roleName`, ...)
+- **Cause**: Your values still set a removed key (`eso.vaultSecretStore`, `openbao.kubernetesAuth.roleName`, `.policies`, `.serviceAccounts`, `.namespaces`, or `openbao.publicUrl`). The chart no longer creates the `openbao-backend` ClusterSecretStore or the `eso-read` policy and `eso-role`.
+- **Resolution**: Delete those keys from your values and create your own `SecretStore` and OpenBao role for ESO. The check runs when `openbao.enabled=true`.
+
+### Install Fails: `openbao.server.dev.enabled cannot be combined with ...`
+- **Cause**: Dev-mode OpenBao is unsealed with a well-known root token, so the chart refuses to render it together with an Ingress, a Gateway route, the sub-chart's ingress or route, a `LoadBalancer` Service, `hostNetwork` or `openbao.extraObjects`. The message names the offending value.
+- **Resolution**: Disable dev mode, or remove the value it names. `NodePort` is allowed. There is no override.
+
+### Install Fails in the Post-Install Hook (`INSTALLATION FAILED: failed post-install`)
+- **Cause**: With the reconcile CronJob off (the default), the OpenBao config hook fails the release when OpenBao cannot reach Dex's discovery URL within `openbao.oidc.discoveryTimeoutSeconds` (60 by default), typically because the public DNS name or certificate for the Dex issuer is not ready yet. The job log prints OpenBao's error and `ERROR: OIDC NOT configured.`
+- **Resolution**: Make the issuer reachable from inside the cluster first (see [Install Order (DNS & TLS)]({{< ref "../installation/#install-order-dns--tls" >}})) or raise `openbao.oidc.discoveryTimeoutSeconds`, then re-run the install or upgrade. Alternatively set `openbao.config.reconcile.enabled=true` and keep `openbao.oidc.failOnUnreachable=false`: the release then succeeds and the CronJob retries (its runs fail until OIDC is configured).
+
+### Signed In to OpenBao Through Dex, but Nothing Is Visible
+- **Cause**: Not an error. The OIDC role `secureguard` grants only OpenBao's built-in `default` policy, and the chart writes no policy for people. The **Secrets Engines** page can look empty.
+- **Resolution**: Grant access with your own OIDC role or with policies on the user's identity entity or group. See [OpenBao User Guide → Granting users access]({{< ref "../openbao-basics/#granting-users-access" >}}). Do not edit `auth/oidc/role/secureguard`: the config Job resets it to `default` on every install and upgrade.
+
 ## ESO Synchronization Issues
 
 When an `ExternalSecret` fails to sync, ESO will update the `status` block of the Custom Resource with detailed condition messages. You can view these directly in the SecureGuard UI or via `kubectl`.
@@ -88,7 +125,7 @@ When an `ExternalSecret` fails to sync, ESO will update the `status` block of th
 - **Cause**: ESO cannot authenticate against the OpenBao backend defined in the `SecretStore`.
 - **Resolution**:
   1. This usually indicates an authentication failure (e.g., the Kubernetes Service Account token used by ESO is rejected by OpenBao).
-  2. Check the OpenBao auth logs. Ensure the `kubernetes` auth method is enabled on OpenBao and that the role bound to the ESO service account exists and has the correct policies attached.
+  2. Check the OpenBao auth logs. Ensure the `kubernetes` auth method is enabled on OpenBao and that the role bound to the ESO service account exists and has the correct policies attached. The chart does not create this role or an ESO policy: you create them, along with your own store (there is no `openbao-backend` store unless an earlier chart version created it).
   3. Verify TLS certificates. If OpenBao uses a self-signed cert, the `SecretStore` must contain the `caBundle`.
 
 ### Error: `SecretSyncedError`

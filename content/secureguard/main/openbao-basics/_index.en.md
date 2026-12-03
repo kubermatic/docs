@@ -14,7 +14,7 @@ Unfamiliar with a term below (KV engine, auth method, unsealing)? The [Glossary]
 {{% /notice %}}
 
 {{% notice note %}}
-**OpenBao is optional — it's an opinionated default, not a requirement.** SecureGuard bundles OpenBao so teams **without** an existing vault get a complete stack out of the box. If you already run a secrets backend, you don't need OpenBao at all: SecureGuard manages **ESO**, and ESO works with many providers — AWS Secrets Manager, GCP Secret Manager, Azure Key Vault, HashiCorp Vault, and [others](https://external-secrets.io/latest/introduction/stability-support/). Just point your `SecretStore`/`ClusterSecretStore` resources at your provider and disable the bundled OpenBao (`--set openbao.enabled=false`). The rest of this page applies only if you choose to use OpenBao as your backend.
+**OpenBao is optional — it's an opinionated default, not a requirement.** SecureGuard bundles OpenBao so teams **without** an existing vault get a complete stack out of the box. If you already run a secrets backend, you don't need OpenBao at all: SecureGuard manages **ESO**, and ESO works with many providers — AWS Secrets Manager, GCP Secret Manager, Azure Key Vault, HashiCorp Vault, and [others](https://external-secrets.io/latest/introduction/stability-support/). Just point your `SecretStore`/`ClusterSecretStore` resources at your provider and leave the bundled OpenBao off: `openbao.enabled` defaults to `false`, and you install it with `--set openbao.enabled=true`. The rest of this page applies only if you choose to use OpenBao as your backend.
 {{% /notice %}}
 
 ## What is OpenBao?
@@ -33,8 +33,8 @@ Secret Engines are the components inside OpenBao where data is either stored, ge
 
 ### 2. Auth Methods
 Auth methods represent how users or machines prove their identity to OpenBao.
-*   **OIDC (OpenID Connect)**: Dashboard authentication and OpenBao authentication are separate flows. Dashboard users authenticate via Dex (OIDC) to access the UI. Independently, ESO authenticates to OpenBao using Kubernetes Service Account tokens via the `kubernetes` auth method — dashboard users do not authenticate to OpenBao directly.
-*   **Kubernetes Auth**: Used by the External Secrets Operator (ESO). ESO running in your cluster presents a Kubernetes Service Account token to OpenBao. OpenBao verifies the token's validity with the Kubernetes API server before granting access.
+*   **OIDC (OpenID Connect)**: Dashboard authentication and OpenBao authentication are separate flows. Dashboard users authenticate via Dex (OIDC) to access the UI. Independently, ESO authenticates to OpenBao using Kubernetes Service Account tokens via the `kubernetes` auth method — dashboard users do not authenticate to OpenBao directly. People can also sign in to the OpenBao web UI through Dex; the chart configures that method, but it grants no access by itself (see [Granting Users Access](#granting-users-access)).
+*   **Kubernetes Auth**: Used by the External Secrets Operator (ESO). ESO running in your cluster presents a Kubernetes Service Account token to OpenBao. OpenBao verifies the token's validity with the Kubernetes API server before granting access. The chart enables this auth method, but you create the role and policy for ESO yourself: the chart no longer writes an ESO role (`eso-role`) or policy (`eso-read`).
 
 ### 3. Audit Devices
 Every request to OpenBao, whether it is a read from ESO or a write from a developer, is securely logged. These Audit Devices output JSON-formatted logs directly to stdout, syslog, or a file, which can then be ingested by tools like Elasticsearch or Splunk for compliance and anomaly detection.
@@ -58,9 +58,30 @@ By default, an OpenBao server starts in a **Sealed** state. It knows where to fi
 The bundled OpenBao runs as a **3-node cluster with Integrated Raft Storage** by default. Only one node is the "Active" node processing writes, while the others serve as "Standbys". If the active node fails, another node instantly takes over, guaranteeing virtually zero downtime for your secret synchronization. Raft keeps each node's data in its own storage with no external Consul/etcd dependency.
 
 
+## How the Chart Configures OpenBao
+
+When you install the bundled OpenBao (`openbao.enabled=true`), a post-install/upgrade hook Job configures it on every install and upgrade: it enables the KV v2 engine at `secret/` and the Kubernetes auth method, and, when Dex and `openbao.oidc.enabled` are on, the OIDC auth method with a role named `secureguard` (`openbao.oidc.defaultRole`). The chart writes no policy for people and none for ESO.
+
+The OIDC role grants only OpenBao's built-in **`default`** policy, which allows no access to your secrets. A person who signs in through Dex gets a valid token and can do nothing with it until you grant access (see [Granting Users Access](#granting-users-access)).
+
+An optional **reconcile CronJob** (`openbao.config.reconcile.enabled`, **off by default**; schedule `openbao.config.reconcile.schedule`, default `*/5 * * * *`) repairs missing configuration, for example after OpenBao restarts with empty storage or once the Dex certificate becomes ready. It is **create-only**: before each write it checks whether the object exists and leaves an existing one as it is, so changes you made in OpenBao are not overwritten every few minutes. The hook Job still writes the chart's values on each install and upgrade, so changes to chart-managed objects (the OIDC config and the `secureguard` role) are reset then. Put your own access in your own roles and policies.
+
+{{% notice note %}}
+An OpenBao that an earlier chart version configured still has the `secureguard-user` policy, which allowed reading and listing every secret under `secret/`. The chart no longer creates or updates it, and it does not delete it. If nothing of yours uses it, delete it: `bao policy delete secureguard-user`. The `secureguard` OIDC role no longer references it after the first upgrade.
+{{% /notice %}}
+
+## Granting Users Access
+
+Because the `secureguard` OIDC role grants only the `default` policy, give people access in one of these ways (use an admin session as in step 2 below):
+
+- **Create your own OIDC role.** Add a role next to the chart's, for example bound to specific emails or to a Dex group with `bound_claims`, and list the policies it should grant in `token_policies`. The `secureguard-admin` role in [Enabling OIDC Authentication](#enabling-oidc-authentication), step 7, is an example of this pattern. People pick the role by typing its name in the **Role** field when they sign in.
+- **Attach policies to an identity.** Attach policies to the user's identity entity or to an identity group in OpenBao, and the user receives them in addition to `default` when they sign in.
+
+Do **not** edit `auth/oidc/role/secureguard` to add policies: the config Job rewrites it on every install and upgrade and resets `token_policies` to `default`. Write the policies themselves (for example a read-only policy for the paths a team needs) with `bao policy write`, scoped to the narrowest paths that work.
+
 ## Enabling OIDC Authentication
 
-This section lets people sign in to the OpenBao web UI with their SecureGuard (Dex) login instead of tokens. An administrator with `kubectl` access to the cluster runs these steps once.
+The chart already configures OIDC sign-in when OpenBao and Dex are enabled and Dex is reachable from OpenBao. This section is for the cases where it did not (for example Dex was not reachable and OIDC was left unconfigured), or when you manage OpenBao yourself. It lets people sign in to the OpenBao web UI with their SecureGuard (Dex) login instead of tokens. An administrator with `kubectl` access to the cluster runs these steps once.
 
 The commands below use these placeholders. Replace them with your own values before you run anything:
 
@@ -123,7 +144,7 @@ The commands also assume the default release name `secureguard` and the namespac
    bao auth list
    ```
 
-   If `oidc/` is in the list, skip to step 7. Otherwise, continue with step 4.
+   If `oidc/` is in the list, the chart has already configured it: skip to step 5. Otherwise, continue with step 4.
 
 4. **Enable OIDC and connect it to Dex**
    This turns on OIDC sign-in, shows it on the sign-in screen, and points it at your SecureGuard (Dex) login.
@@ -142,18 +163,18 @@ The commands also assume the default release name `secureguard` and the namespac
 
    You should see a `Success!` message after each `bao` command.
 
-5. **Create the read-only user policy**
-   This creates a policy that lets users read and list secrets, but not change them.
+5. **Remove the old read-only policy (upgraded installs only)**
+   Earlier chart versions wrote a `secureguard-user` policy that let every signed-in user read all secrets under `secret/`. If it exists and nothing of yours uses it, delete it. Skip this step on a fresh install.
 
    ```bash
-   printf 'path "secret/data/*" { capabilities = ["read","list"] }\npath "secret/metadata/*" { capabilities = ["read","list"] }\n' \
-     | bao policy write secureguard-user -
+   bao policy read secureguard-user
+   bao policy delete secureguard-user
    ```
 
-   You should see `Success! Uploaded policy: secureguard-user`.
+   The first command shows the policy if it exists; if it reports that there is no such policy, there is nothing to remove.
 
 6. **Create the default sign-in role**
-   This creates the role everyone gets when they sign in, which gives read-only access.
+   Only needed if you ran step 4 (otherwise the chart already created the role; skip to step 7). This creates the role everyone gets when they sign in. It grants only the `default` policy, the same as the chart's role, so it gives no access to secrets until you [grant it](#granting-users-access).
 
    ```bash
    bao write auth/oidc/role/secureguard \
@@ -162,7 +183,7 @@ The commands also assume the default release name `secureguard` and the namespac
      user_claim="email" \
      oidc_scopes="openid,email,profile" \
      role_type="oidc" \
-     token_policies="secureguard-user" \
+     token_policies="default" \
      token_ttl="1h"
    ```
 
@@ -182,7 +203,7 @@ The commands also assume the default release name `secureguard` and the namespac
      ],
      "user_claim": "email",
      "oidc_scopes": ["openid", "email", "profile"],
-     "bound_claims": {"email": ["admin@secureguard.local", "<admin-email>"]},
+     "bound_claims": {"email": ["<admin-email>"]},
      "token_policies": ["admin"],
      "token_ttl": "1h"
    }
@@ -191,7 +212,7 @@ The commands also assume the default release name `secureguard` and the namespac
 
    You should see `Success! Data written to: auth/oidc/role/secureguard-admin`.
 
-   To give more people admin access, add their email to the `email` list under `bound_claims` and run this step again.
+   To give more people admin access, add their email to the `email` list under `bound_claims` and run this step again. If you use the demo static Dex admin (`dex.staticAdmin.enabled=true`), add `admin@secureguard.local` to the list as well.
 
    {{% notice note %}}
    This step must use the JSON form shown above. The `key=value` form used in step 6 does not work here.
@@ -234,7 +255,7 @@ This section shows how to sign in to the OpenBao web UI. Open `https://<openbao-
 2. **Enter the role and sign in**
    Fill in the **Role** field, then click **Sign in with OIDC Provider**.
 
-   - Leave **Role** blank to get read-only access.
+   - Leave **Role** blank to sign in with the chart's `secureguard` role. It grants only the `default` policy, so you can sign in but see no secrets until you [grant access](#granting-users-access).
    - Type `secureguard-admin` to get admin access. This only works if your email was added in [Enabling OIDC Authentication](#enabling-oidc-authentication), step 7.
 
    ![OpenBao sign-in screen with the Sign in with OIDC Provider button](openbao-signin-button.png "The Sign in with OIDC Provider button")
@@ -244,7 +265,7 @@ This section shows how to sign in to the OpenBao web UI. Open `https://<openbao-
 
    ![Dex login window with the Log in with Email and Log in with Google options](dex-login-methods.png "The Log in to dex window")
 
-   - **Log in with Email** — use the built-in admin account created when SecureGuard was installed. The username is `admin@secureguard.local`. Get the password with:
+   - **Log in with Email** — only available if the demo static admin was enabled (`dex.staticAdmin.enabled=true`; it is off by default). The username is `admin@secureguard.local`. Get the password with:
 
      ```bash
      kubectl get secret secureguard-dex-admin \
@@ -258,5 +279,5 @@ This section shows how to sign in to the OpenBao web UI. Open `https://<openbao-
    The window closes and OpenBao opens.
 
 {{% notice note %}}
-If you left **Role** blank, the **Secrets Engines** page can look empty. That is normal for read-only access. To see everything, sign in again with `secureguard-admin` as the role.
+If you left **Role** blank, the **Secrets Engines** page can look empty. That is normal: the `secureguard` role grants only the `default` policy. To see everything, sign in again with `secureguard-admin` as the role, or ask an administrator to [grant you access](#granting-users-access).
 {{% /notice %}}
