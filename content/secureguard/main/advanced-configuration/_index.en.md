@@ -209,6 +209,20 @@ The controller will:
 **Only ESO 2.x is supported.** `esoVersion` must be `v2.0.0` or newer; the end-of-life 0.x line is no longer offered. The set of versions the dashboard presents is driven by the **ESO Version Catalog** (see below), not a hardcoded list.
 {{% /notice %}}
 
+#### Managing ESO RoleBindings Yourself
+
+With `rbac.createRoleBindings: true` (the **Create RoleBindings** switch in the dashboard form), the agent binds the ESO ServiceAccount `external-secrets`, which runs on the target cluster in the same namespace as the ESODeployment (`secureguard-system` in the example above), to the ESO ClusterRoles. In the names below, `<name>` is the ESODeployment's name:
+
+- `scope: cluster`: the ClusterRoleBinding `eso-<name>`.
+- `scope: namespaced`: a RoleBinding `eso-<name>` in the ESODeployment's namespace and in each target namespace.
+- Both scopes: the RoleBinding `eso-<name>:leader-election` in the ESODeployment's namespace, for ESO's leader-election Lease, when the agent has a leader-election ClusterRole to bind.
+
+With `createRoleBindings: false` the agent creates none of these bindings, and on its next successful reconcile it removes the ones it created earlier for this ESODeployment. It removes only bindings that carry the agent's labels for this ESODeployment, so bindings you create yourself are kept. If the Reloader is enabled, its ClusterRoleBinding `reloader-<name>` is not affected. Turning the switch back on creates the agent's bindings again.
+
+{{% notice warning %}}
+Before you turn `createRoleBindings` off, bind the `external-secrets` ServiceAccount yourself. Without bindings ESO keeps running but has no permissions: it cannot read its resources, write Secrets or take its leader-election Lease.
+{{% /notice %}}
+
 ### Conflict Detection
 
 The agent validates every ESODeployment against the others targeting the same effective cluster and reports violations as a `Conflict` condition (also shown as a printer column in `kubectl get esodeployments`):
