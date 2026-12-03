@@ -55,8 +55,13 @@ Before you begin, ensure you have the following installed:
    ```bash
    helm install secureguard oci://quay.io/kubermatic/helm-charts/secureguard \
      --namespace secureguard-system \
+     --set auth.oidc.clientSecret="$(openssl rand -hex 32)" \
+     --set dex.staticAdmin.enabled=true \
+     --set openbao.enabled=true \
      --set openbao.server.dev.enabled=true
    ```
+
+   This is a throwaway demo install. The OIDC client secret is required (the install fails without it), and the static admin and the bundled dev-mode OpenBao are both off by default and only enabled here for the walkthrough. For a real deployment, use the [Production Install Example]({{< ref "../installation/#production-install-example" >}}).
 
    Omitting `--version` installs the latest published chart. To pin a specific
    release, add `--version <chart-version>` — see the
@@ -67,7 +72,7 @@ Before you begin, ensure you have the following installed:
    ```bash
    kubectl get pods -n secureguard-system
    ```
-   You should see pods for the backend proxy, the UI, OpenBao, Dex, and the ESO controllers.
+   You should see pods for the backend proxy, the UI, Dex, the ESO controllers and, because this demo enables it, OpenBao.
 
 ## Navigating the Dashboard
 
@@ -83,7 +88,7 @@ Once the deployment is up, you need to access the SecureGuard dashboard.
    Open your browser and navigate to `http://localhost:8080`.
 
 3. **Logging In via Dex**
-   Authentication is mandatory, so you are redirected to the Dex OIDC login page. The Helm chart provisions a static admin user with the email `admin@secureguard.local` and an **auto-generated password**. Retrieve it from the `<release>-dex-admin` Secret:
+   Authentication is mandatory, so you are redirected to the Dex OIDC login page. The demo install above enabled the static admin user (`dex.staticAdmin.enabled=true`), which has the email `admin@secureguard.local` and an **auto-generated password**. The chart provisions no static admin by default. Retrieve the password from the `<release>-dex-admin` Secret:
 
    ```bash
    kubectl get secret secureguard-dex-admin \
@@ -91,7 +96,7 @@ Once the deployment is up, you need to access the SecureGuard dashboard.
      -o jsonpath='{.data.password}' | base64 -d && echo
    ```
 
-   The same command is printed in the Helm chart's post-install notes. For any non-local deployment, disable the static admin and connect a real identity provider instead — see [Static Admin User]({{< ref "../security-hardening/#static-admin-user" >}}).
+   The same command is printed in the Helm chart's post-install notes. For any non-local deployment, leave the static admin disabled and connect a real identity provider instead — see [Static Admin User (demo only)]({{< ref "../security-hardening/#static-admin-user-demo-only" >}}). The Dex client is matched on `auth.oidc.clientId` (default `secureguard`); if you change it, the Dex static client must use the same `id` (see [Installation]({{< ref "../installation/#production-install-example" >}})).
 
    {{% notice note %}}
    Access is enforced per user: the proxy impersonates the logged-in user on every Kubernetes API request, so what you can see and do is governed by the RBAC bound to your user/groups. A user with no bindings can log in but sees `403` errors until granted access — see [User Authorization]({{< ref "../advanced-configuration/#user-authorization-rbac-via-impersonation" >}}).
@@ -184,7 +189,7 @@ Remember: the dashboard is read-mostly, so we **create** the resources with
    ```
 
 {{% notice tip %}}
-**What just happened?** You defined *where to read from* (the `ClusterSecretStore`) and *what to fetch* (the `ExternalSecret`). ESO did the rest: it created and now keeps a normal Kubernetes `Secret` in sync. Swap the `fake` provider for an OpenBao `SecretStore` and the exact same flow works with real, encrypted secrets — see [ESO Basics]({{< ref "../eso-basics/" >}}).
+**What just happened?** You defined *where to read from* (the `ClusterSecretStore`) and *what to fetch* (the `ExternalSecret`). ESO did the rest: it created and now keeps a normal Kubernetes `Secret` in sync. The chart creates no default store for you (there is no `openbao-backend` store), so create your own `SecretStore` for a real provider. Swap the `fake` provider for an OpenBao `SecretStore` and the exact same flow works with real, encrypted secrets — see [ESO Basics]({{< ref "../eso-basics/" >}}).
 {{% /notice %}}
 
 ## Next Steps
