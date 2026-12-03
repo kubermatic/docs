@@ -39,6 +39,43 @@ The create and edit forms set what consumers see in the service catalogue:
 | **Logo** | The image on its tile. Upload a PNG, JPG or SVG file of up to 1 MB, or enter a URL. Uploads are stored on the KDP storage server. |
 | **Description** | The full description in the service's details. Markdown is supported. |
 
+## Service lifecycle
+
+The **Lifecycle** section of the create and edit forms tells consumers how mature a service is and
+lets you retire it:
+
+<img src="service-lifecycle.png" alt="Lifecycle section of the service edit form" title="The Lifecycle section of the service edit form" width="600">
+
+| Field | Effect |
+| ----- | ------ |
+| **Maturity** | `Alpha`, `Beta` or `Stable`, shown to consumers as a badge. Defaults to `Alpha`. |
+| **Deprecated** | Consumers are warned before creating new objects. |
+| **Disallow new objects** | KDP rejects new objects of the service. Existing objects can still be viewed, edited and deleted. |
+| **Sunset** | KDP deletes the service at this time. |
+
+**Disallow new objects** and **Sunset** require **Deprecated**. Turning **Deprecated** off clears
+them. Explain a deprecation in the service's **Description**, for example what to use instead.
+
+To set a sunset, click **Set sunset**, pick a date and time and confirm. At that time, KDP deletes
+the `Service`, its `APIExport`, and the kubeconfig Secret and RBAC it created for the
+api-syncagent. Consumers can no longer add the service. Their `APIBinding`s and objects stay, with
+the binding condition `APIExportValid=False`, until they delete them.
+
+With kubectl, set the fields in `spec.catalogMetadata`. `sunsetTime` must be a full RFC 3339
+timestamp; a date alone is rejected.
+
+```yaml
+spec:
+  catalogMetadata:
+    maturity: Stable
+    deprecated: true
+    disallowNewObjects: true
+    sunsetTime: "2027-03-31T00:00:00Z"
+```
+
+For what consumers see, see
+[Service lifecycle]({{< ref "/developer-platform/v1.3/guides/platform-users/consuming-services#service-lifecycle" >}}).
+
 ## Restricting where a service can be used
 
 Some services only make sense in an organisation, or only in a project. Set the

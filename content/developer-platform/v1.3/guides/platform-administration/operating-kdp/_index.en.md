@@ -79,7 +79,9 @@ as most storage classes can't shrink or move an existing volume.
 ## Admission webhook
 
 When a service provider restricts a service to organisations or projects (see
-[Configuring Services]({{< ref "/developer-platform/v1.3/guides/service-providers/configuring-services#restricting-where-a-service-can-be-used" >}})),
+[Configuring Services]({{< ref "/developer-platform/v1.3/guides/service-providers/configuring-services#restricting-where-a-service-can-be-used" >}}))
+or disallows new objects (see
+[Service lifecycle]({{< ref "/developer-platform/v1.3/guides/service-providers/configuring-services#service-lifecycle" >}})),
 KDP registers an admission webhook for that service's resources. The webhook fails closed with a
 5-second timeout: if no controller manager replica can answer, creating any object of that
 service fails until the controller manager is back.

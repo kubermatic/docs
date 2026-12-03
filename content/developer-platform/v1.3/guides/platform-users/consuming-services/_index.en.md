@@ -110,3 +110,29 @@ documentation or the service owner if rejecting a claim is supported.
 
 When you *change into* (`kubectl ws ...`) a different workspace, kubectl will inform you if there are
 outstanding permission claims that you need to accept or reject.
+
+## Service lifecycle
+
+A service's provider can mark how mature it is and retire it. The service's tile in the catalogue
+shows its **Maturity** (`Alpha`, `Beta` or `Stable`) and, if set, **Deprecated** and **Sunset**
+badges:
+
+![Service lifecycle badges in the catalogue](service-lifecycle-indicators-catalog.png?classes=shadow,border&height=250 "A deprecated service with a sunset date in the service catalogue")
+
+The service's page shows the same badges with a notice below:
+
+![Service lifecycle badges](service-lifecycle-indicators.png?classes=shadow,border&height=250 "A deprecated service with a sunset date and disabled Create button")
+
+- **Deprecated**: you are asked to confirm before creating a new object.
+- **Creating new resources disabled**: **Create** is greyed out and KDP rejects new objects, also
+  with kubectl. Existing objects can still be viewed, edited and deleted.
+- **Sunset**: at this time the provider's service is deleted. The service can no longer be added,
+  and your `APIBinding` gets the condition `APIExportValid=False`. Your objects are not deleted,
+  but no longer processed; delete the objects and the binding yourself.
+
+When the lifecycle changed since your last visit, the dashboard shows what changed:
+
+![Service lifecycle changed](service-lifecycle-changed.png?classes=shadow,border&height=200 "Dialog listing the lifecycle changes of a service")
+
+The dashboard remembers your last visit in your browser, so you may see the dialog again in another
+browser.
