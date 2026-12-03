@@ -41,19 +41,25 @@ For environments requiring end-to-end encryption:
 
 ## OIDC / Dex Hardening
 
-### Static Admin User
+### Client Secret (required)
 
-The default Helm deployment provisions a built-in static Dex admin user (`dex.staticAdmin.enabled: true`). By default its email is `admin@secureguard.local` and its **password is randomly auto-generated** (16 characters) and stored in the `<release>-dex-admin` Secret — there is no hardcoded password in the Helm path. Retrieve it with:
+The proxy and Dex authenticate to each other with an OIDC client secret. The chart has **no default** for it: set `auth.oidc.clientSecret` (or reference your own Secret with `auth.existingSecret`), or the install fails with `auth.oidc.clientSecret is required (or set auth.existingSecret)`. The proxy has no built-in default either: it refuses to start without `OIDC_CLIENT_SECRET`. A guessable or empty client secret therefore cannot be deployed by accident. Generate a strong value (for example `openssl rand -hex 32`) and keep it in your secrets manager.
+
+### Static Admin User (demo only)
+
+The static Dex admin user is **off by default** (`dex.staticAdmin.enabled: false`, and `dex.config.enablePasswordDB: false`). It exists for demos and local development. When you enable it (`dex.staticAdmin.enabled: true`), its email is `admin@secureguard.local` by default and its **password is randomly auto-generated** (16 characters) and stored in the `<release>-dex-admin` Secret — there is no hardcoded password in the Helm path. Retrieve it with:
 
 ```bash
 kubectl get secret <release>-dex-admin -n <namespace> -o jsonpath='{.data.password}' | base64 -d
 ```
 
+With Dex enabled, the chart refuses to install unless Dex has a login method: a connector in `dex.config.connectors` (recommended), the static admin, or your own `dex.config.enablePasswordDB: true` together with `dex.config.staticPasswords`. The error is `Dex has no login method: nobody could sign in. ...`, see [Troubleshooting]({{< ref "../troubleshooting/#install-fails-with-dex-has-no-login-method" >}}).
+
 {{% notice warning %}}
 **Local development and CI only:** the raw dev manifests in the source repository (`k8s/dex.yaml`) hardcode static passwords for `admin@secureguard.local` and `viewer@secureguard.local` (bcrypt hash of `admin`). These credentials exist **solely for kind-based local development and CI** and are **never** used by the Helm chart. Do not deploy the raw dev manifests to any shared or production cluster.
 {{% /notice %}}
 
-For any non-local deployment, either set a strong `dex.staticAdmin.password` explicitly, or disable the static admin entirely (`dex.staticAdmin.enabled: false`) and federate to a production IDP (see below).
+For any non-local deployment, leave the static admin off and federate to a production IDP (see below). If you must enable it on a shared cluster, set a strong `dex.staticAdmin.password` explicitly (or `dex.staticAdmin.existingSecret` with a bcrypt hash) and plan to remove it.
 
 ### Configure a Production IDP
 
@@ -75,11 +81,28 @@ dex:
 
 ### Session Security
 
-The proxy uses HTTP-only, SameSite=Lax session cookies with 8-hour expiry. For enhanced security:
+The proxy uses HTTP-only, SameSite=Lax session cookies with an 8-hour lifetime, and the proxy **enforces** the 8 hours itself: it returns `401` for a session cookie that was signed more than 8 hours ago. Earlier versions only set the 8 hours as the browser's cookie `Max-Age`, while the signed cookie value stayed valid for 30 days, so a cookie copied out of a browser kept working after the browser dropped it. Signing in through `/api/auth/login` always starts from a signed-out session, so an existing cookie cannot be renewed past the 8 hours that way.
+
+What is **not** enforced:
+
+- **No sliding expiry:** an authenticated request does not extend the session. Everyone signs in again after 8 hours.
+- **No server-side revocation:** the session lives in a signed cookie and the proxy keeps no session state. Signing out only clears the cookie in the browser; a copy of the cookie stays valid until 8 hours after sign-in. Revoking sessions on the server would need a session store, which is not implemented. Rotating `SESSION_SECRET` invalidates every session.
+- **No "remember me":** there is no longer-lived session option.
+
+For enhanced security:
 
 - Set a strong `SESSION_SECRET` (minimum 32 bytes of cryptographically random data)
 - Do not enable "remember me" functionality — this is a secrets dashboard
 - Ensure cookies are marked `Secure` (requires HTTPS)
+
+## OpenBao Access
+
+These controls apply when you install the bundled OpenBao (`openbao.enabled=true`; it is off by default). With your own Vault or OpenBao, none of the chart's OpenBao configuration is applied.
+
+- **No default policy for people.** Users who sign in to OpenBao through Dex get only OpenBao's built-in `default` policy through the OIDC role `auth/oidc/role/secureguard`; the chart writes no policy for human users and no longer creates `secureguard-user`, which allowed reading every secret under `secret/`. You decide who gets access, see [OpenBao User Guide → Granting users access]({{< ref "../openbao-basics/#granting-users-access" >}}). The config Job verifies the role grants `default`.
+- **No default ESO access.** The chart no longer writes an ESO policy or role (`eso-read`, `eso-role`) and no longer creates the `openbao-backend` ClusterSecretStore. You create the policy and role that ESO needs, scoped to the paths you choose. Releases upgraded from earlier versions keep the objects the old chart wrote until you delete them, see [Upgrade Guides]({{< ref "../upgrade-guides/#openbao-opt-in-and-no-default-eso-store" >}}).
+- **Dev mode stays cluster-internal.** Dev-mode OpenBao (`openbao.server.dev.enabled`) is in-memory, starts unsealed, and uses a well-known root token, so it is for disposable test clusters only. The chart refuses to render it together with `openbaoIngress`, a Gateway route (`routes.openbao` with `gateway.enabled`), the sub-chart's ingress or route values, a `LoadBalancer` Service, `hostNetwork` or `openbao.extraObjects`. There is no override and the check is the same in every edition. `NodePort` is still allowed, so a dev-mode OpenBao reachable on a node port of a shared network is still your responsibility.
+- **Your changes survive the reconcile CronJob.** The optional reconcile CronJob (`openbao.config.reconcile.enabled`, off by default) only creates missing configuration and never overwrites an existing object. The post-install/upgrade hook Job still writes the chart's values on every install and upgrade, so do not rely on edits to chart-managed objects such as `auth/oidc/role/secureguard` surviving an upgrade: create your own roles and policies instead.
 
 ## RBAC Configuration
 
