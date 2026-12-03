@@ -93,7 +93,11 @@ Uploads a kubeconfig to register new clusters. Each context becomes a Kubernetes
 |---|---|---|---|
 | `kubeconfig` | file | Yes | The kubeconfig file to upload |
 | `registerAgent` | string | No | Set to `"true"` to create an SGAgent CR |
-| `clusterName` | string | No | Name for the SGAgent (defaults to the first context) |
+| `clusterName` | string | No | The cluster's name (its ID). The kubeconfig must then hold a single context, which is stored under this name; the SGAgent, if created, is named after it too. When omitted, every context registers a cluster named after the context, without a leading `kind-` |
+
+A cluster name must be a lowercase RFC 1123 label (at most 63 lowercase letters, digits and `-`), and a `clusterName` must not start with `kind-`. The upload is refused with `400`, before the target cluster is contacted or anything is stored, when a cluster name is not valid (for example a context named `admin@kubernetes` uploaded without `clusterName`), is already registered, or would be used by two contexts of the same file (`kind-a` and `a`), or when `clusterName` is sent with a kubeconfig holding more than one context.
+
+The response lists the names the clusters were registered under:
 
 ```json
 { "contexts": ["cluster-1", "cluster-2"], "agentCreated": true }

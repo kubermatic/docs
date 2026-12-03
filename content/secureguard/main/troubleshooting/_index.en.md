@@ -126,9 +126,15 @@ When an `ExternalSecret` fails to sync, ESO will update the `status` block of th
 ### Uploaded Kubeconfig Not Showing Clusters
 - **Cause**: The kubeconfig upload succeeded but clusters aren't appearing.
 - **Resolution**:
-  1. Verify the upload response included the expected context names.
+  1. Verify the upload response included the expected cluster names. A cluster is registered under the name entered in Add Cluster, not under its kubeconfig context name.
   2. Check proxy logs for errors during per-cluster Secret creation.
   3. Confirm the per-cluster Secret exists and carries the discovery label: `kubectl get secrets -n secureguard-system -l secureguard.io/cluster-kubeconfig=true`. In-cluster, the proxy watches these Secrets via an informer, so new registrations appear without a pod restart.
+
+### Add Cluster Refuses the Cluster Name or the Kubeconfig
+- **Cause**: The cluster name is not a lowercase RFC 1123 label of at most 63 characters, starts with `kind-`, or is already the name of a registered cluster. Or the uploaded kubeconfig holds more than one context, while Add Cluster registers one cluster under the name you entered.
+- **Resolution**:
+  1. Choose another name; the error under the name field says which rule it breaks. A registered cluster keeps its name even when it is currently unreachable or its kubeconfig fails to load, so remove it first if you want to reuse its name.
+  2. Upload the kubeconfig that the wizard's setup commands write, or reduce yours to the one context of the cluster you are adding (`kubectl config view --minify --flatten --context <context>`).
 
 ### Kubeconfig Upload Rejected at Registration
 - **Cause**: The proxy replaces the uploaded credential with a short-lived minted token. A credential that cannot provision the remote ServiceAccount (e.g. a narrowly scoped bearer token) is rejected — there is no "store as-is" mode.
