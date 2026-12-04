@@ -203,6 +203,8 @@ Quick checklist for an existing release:
   - Dex restarts during the upgrade, before the OpenBao config hook runs.
   - If `openbao.oidc.clientId` equals `auth.oidc.clientId` or a client in `dex.config.staticClients`, the chart fails to render with a message naming the clash; choose another id.
   - `http://localhost:8250/oidc/callback` is no longer allowed on the OpenBao Dex client or role. The UI callback is still added from `openbaoIngress.host`.
+  - OpenBao rejects an OIDC role without a redirect URI, so the chart now fails the render when OpenBao OIDC is on with Dex and neither `openbaoIngress.host` nor `openbao.oidc.allowedRedirectURIs` is set. The error names both and `openbao.oidc.enabled=false`. If you relied on the CLI callback alone, set one of these before upgrading.
+  - The role is always written with `allowed_redirect_uris`, so an upgrade replaces the list on the existing role and the old CLI callback is removed from it.
 - **Fix:** if you sign in with `bao login -method=oidc`, add the callback to your values and upgrade again:
 
   ```yaml
@@ -211,7 +213,7 @@ Quick checklist for an existing release:
       allowedRedirectURIs: ["http://localhost:8250/oidc/callback"]
   ```
 
-  Entries must be absolute `http` or `https` URIs; anything else fails the render. Any process on the user's machine that listens on port 8250 can receive an authorization code, so allow it only where you need it. If you configured OpenBao's OIDC by hand, point it at the new client: see [OpenBao User Guide]({{< ref "../openbao-basics/" >}}).
+  Entries must be absolute `http` or `https` URIs without quotes, `$`, backticks or backslashes; anything else fails the render. Any process on the user's machine that listens on port 8250 can receive an authorization code, so allow it only where you need it. If you configured OpenBao's OIDC by hand, point it at the new client: see [OpenBao User Guide]({{< ref "../openbao-basics/" >}}).
 
 #### OpenBao bootstrap token for installs without the init Job
 

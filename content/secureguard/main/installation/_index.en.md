@@ -109,7 +109,7 @@ The **SG Agent** and **Federation** are opt-in. Without `sgAgent.enabled=true` t
 - **OIDC client secret** — **not** generated and has no default: you must set `auth.oidc.clientSecret` (or reference your own Secret with `auth.existingSecret`), otherwise the render fails with `auth.oidc.clientSecret is required (or set auth.existingSecret)`. The chart passes the same value to the Dex static client named by `auth.oidc.clientId`.
 - **OpenBao self-initialization** (only when `openbao.enabled=true`; `openbao.init.enabled`, default `true`) — an ordered post-install/upgrade hook Job (weight 0) runs `operator init`, unseals every Raft node, enables the Kubernetes auth method, and creates a chart admin role — then **revokes the root token** (it is never persisted). The Shamir unseal key shares are stored in the `<release>-openbao-keys` Secret. See [Self-Initialization](#openbao-self-initialization--unsealing).
 - **Kubernetes auth and KV v2** (`openbao.kubernetesAuth.enabled`, default `true`) — a post-install Job (weight 5) enables the Kubernetes auth method and the KV v2 engine at `secret/`. Under self-init it authenticates via the chart admin role (no root token exists). The chart writes **no** policy or role for ESO: you create those for your own `SecretStore`.
-- **Dex → OpenBao login** (`openbao.oidc.enabled`, default `true`) — the same Job configures OpenBao's OIDC auth method so users can sign in to the OpenBao UI with the same Dex identity. Sign-in uses its own Dex client, `openbao.oidc.clientId` (default `openbao`), with its own generated secret, separate from the dashboard's client. The OpenBao CLI callback `http://localhost:8250/oidc/callback` is not allowed unless you list it in `openbao.oidc.allowedRedirectURIs`. The OIDC role (`openbao.oidc.defaultRole`, default `secureguard`) grants only OpenBao's built-in `default` policy, so a user who signs in this way can read no secrets until you grant access — see [OpenBao User Guide → Granting users access]({{< ref "../openbao-basics/#granting-users-access" >}}).
+- **Dex → OpenBao login** (`openbao.oidc.enabled`, default `true`) — the same Job configures OpenBao's OIDC auth method so users can sign in to the OpenBao UI with the same Dex identity. Sign-in uses its own Dex client, `openbao.oidc.clientId` (default `openbao`), with its own generated secret, separate from the dashboard's client. The OpenBao CLI callback `http://localhost:8250/oidc/callback` is not allowed unless you list it in `openbao.oidc.allowedRedirectURIs`. OpenBao rejects an OIDC role without a redirect URI, so the chart fails the render when there is none: set `openbaoIngress.host` or `openbao.oidc.allowedRedirectURIs`, or set `openbao.oidc.enabled=false`. The OIDC role (`openbao.oidc.defaultRole`, default `secureguard`) grants only OpenBao's built-in `default` policy, so a user who signs in this way can read no secrets until you grant access — see [OpenBao User Guide → Granting users access]({{< ref "../openbao-basics/#granting-users-access" >}}).
 - **No default ClusterSecretStore** — the chart does not create an `openbao-backend` store. ESO and OpenBao are independent: create your own `SecretStore` or `ClusterSecretStore` and your own OpenBao role for the ESO ServiceAccount. SecureGuard only lists stores and needs none of its own.
 - **Projected SA tokens** — `serviceAccount.tokenExpirationSeconds` (default `3600`) controls the lifetime of the proxy/agent tokens; the kubelet rotates them automatically.
 
@@ -257,6 +257,8 @@ dex:
 
 openbao:
   enabled: true
+  oidc:
+    enabled: false   # no OpenBao UI here; see the table below
   server:
     ha:
       enabled: true
@@ -300,6 +302,7 @@ What this example sets, and why:
 | `dex.config.staticClients[].id: secureguard` | Must equal `auth.oidc.clientId` (default `secureguard`). The chart adds the redirect URIs and the client secret to the static client whose `id` matches `auth.oidc.clientId`. With a different `clientId`, name your static client the same. If no static client matches, nothing is added and the chart raises no error, so login fails with an unregistered redirect URI. |
 | `auth.oidc.redirectUri`, `dex.config.issuer` | Public HTTPS URLs on your host. The issuer must be reachable from the browser and from inside the cluster. |
 | `openbao.enabled: true` | Installs the bundled OpenBao (off by default), as a 3-node Raft cluster that the chart initializes and unseals. |
+| `openbao.oidc.enabled: false` | Skips OpenBao sign-in through Dex, because this example does not expose the OpenBao UI. To sign in to OpenBao with Dex, enable `openbaoIngress` with a `host` instead, or list a URI in `openbao.oidc.allowedRedirectURIs`; with Dex on and neither, the render fails. |
 | `networkPolicy.enabled`, `podDisruptionBudget.enabled` | Restrict traffic and keep one replica available during node drains. |
 
 The OpenBao UI is not exposed by this example (`openbaoIngress` is off). After the install:
@@ -324,9 +327,12 @@ helm install secureguard oci://quay.io/kubermatic/helm-charts/secureguard \
   --namespace secureguard-system \
   --create-namespace \
   --set openbao.enabled=true \
+  --set openbao.oidc.enabled=false \
   --set dex.staticAdmin.enabled=true \
   --set auth.oidc.clientSecret="$(openssl rand -hex 32)"
 ```
+
+With OpenBao and Dex on, the chart needs a redirect URI for OpenBao's OIDC role: set `openbaoIngress.host` (the UI callback is derived from it) or list a URI in `openbao.oidc.allowedRedirectURIs`. This command sets `openbao.oidc.enabled=false` instead, because no OpenBao UI is exposed. With none of the three, the render fails and names them.
 
 Omitting `--version` installs the latest published chart. Pin it explicitly for
 production and repeatable installs — add `--version <chart-version>` and see the
@@ -439,6 +445,7 @@ helm install secureguard oci://quay.io/kubermatic/helm-charts/secureguard \
   --create-namespace \
   --set openbao.enabled=true \
   --set openbao.server.dev.enabled=true \
+  --set openbao.oidc.enabled=false \
   --set dex.staticAdmin.enabled=true \
   --set auth.oidc.clientSecret="$(openssl rand -hex 32)"
 ```
@@ -469,6 +476,7 @@ helm install secureguard oci://quay.io/kubermatic/helm-charts/secureguard \
   --set dex.staticAdmin.enabled=true \
   --set openbao.enabled=true \
   --set openbao.server.dev.enabled=true \
+  --set openbao.oidc.enabled=false \
   --set openbao.server.ha.enabled=false \
   --set openbao.server.standalone.enabled=true \
   --set openbao.server.dataStorage.enabled=false \
@@ -491,6 +499,7 @@ helm install secureguard oci://quay.io/kubermatic/helm-charts/secureguard \
   --namespace secureguard-system \
   --create-namespace \
   --set openbao.enabled=true \
+  --set openbao.oidc.enabled=false \
   --set openbao.server.standalone.enabled=true \
   --set openbao.server.ha.enabled=false
 ```
