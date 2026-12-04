@@ -263,9 +263,9 @@ The cluster name is how the cluster appears everywhere in SecureGuard: the clust
 
 - is not a lowercase RFC 1123 label: at most 63 lowercase letters, digits and `-`, starting and ending with a letter or digit;
 - starts with `kind-` (SecureGuard removes that prefix from cluster names, so the cluster would get a different name);
-- is already the name of a registered cluster.
+- is already the name of a cluster on the Clusters page.
 
-**Next** stays disabled while the wizard loads the names of the existing clusters, and when they cannot be loaded. The proxy checks the name again when you upload, so a name taken in the meantime is refused then.
+**Next** stays disabled while the wizard loads the names of the existing clusters, and when they cannot be loaded. Step 1 only knows the clusters the Clusters page lists. The proxy checks the name again when you upload and refuses it then if it is taken: by a cluster registered in the meantime, by a registered cluster whose kubeconfig fails to load (it is not listed), or by the management cluster's ID (`proxy.managementClusterID`) before that cluster is registered. See [Add Cluster Refuses the Cluster Name or the Kubeconfig]({{< ref "../troubleshooting/#add-cluster-refuses-the-cluster-name-or-the-kubeconfig" >}}).
 
 On upload, the proxy immediately replaces the kubeconfig's credential with a **short-lived, self-renewing token** — the uploaded credential is never persisted. See [Short-Lived Remote-Cluster Tokens]({{< ref "../advanced-configuration/#short-lived-remote-cluster-tokens" >}}).
 
