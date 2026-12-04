@@ -58,10 +58,11 @@ Before you begin, ensure you have the following installed:
      --set auth.oidc.clientSecret="$(openssl rand -hex 32)" \
      --set dex.staticAdmin.enabled=true \
      --set openbao.enabled=true \
-     --set openbao.server.dev.enabled=true
+     --set openbao.server.dev.enabled=true \
+     --set openbao.oidc.enabled=false
    ```
 
-   This is a throwaway demo install. The OIDC client secret is required (the install fails without it), and the static admin and the bundled dev-mode OpenBao are both off by default and only enabled here for the walkthrough. For a real deployment, use the [Production Install Example]({{< ref "../installation/#production-install-example" >}}).
+   This is a throwaway demo install. The OIDC client secret is required (the install fails without it), and the static admin and the bundled dev-mode OpenBao are both off by default and only enabled here for the walkthrough. OpenBao sign-in through Dex is switched off because the demo does not expose the OpenBao UI; with it on, the chart refuses to render unless `openbaoIngress.host` or `openbao.oidc.allowedRedirectURIs` provides a redirect URI. For a real deployment, use the [Production Install Example]({{< ref "../installation/#production-install-example" >}}).
 
    Omitting `--version` installs the latest published chart. To pin a specific
    release, add `--version <chart-version>` — see the
