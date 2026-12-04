@@ -167,6 +167,10 @@ The commands also assume the default release name `secureguard` and the namespac
 
    You should see a `Success!` message after each `bao` command.
 
+   {{% notice note %}}
+   The command above reads the generated Secret `secureguard-openbao-oidc` (replace the prefix with your release's full name). If you installed with `auth.existingSecret`, no such Secret exists. Read the client secret from the Secret named by `auth.existingSecret` instead, using the key in `auth.existingSecretKeys.openbaoOidcClientSecret` (default `openbao-oidc-client-secret`).
+   {{% /notice %}}
+
 5. **Remove the old read-only policy (upgraded installs only)**
    Earlier chart versions wrote a `secureguard-user` policy that let every signed-in user read all secrets under `secret/`. If it exists and nothing of yours uses it, delete it. Skip this step on a fresh install.
 
