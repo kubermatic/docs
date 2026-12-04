@@ -21,14 +21,14 @@ by invitation. Please [contact sales](mailto:sales@kubermatic.com) to receive yo
 registry credentials before you start.
 {{% /notice %}}
 
-A local `kubectl` + `helm` v3 CLI and a Kubernetes cluster (v1.27 or newer
-recommended) are the minimum. For any non-local install you also need the
+A local `kubectl` and `helm` (3.15 or later) CLI and a Kubernetes cluster
+(1.30 or later, required) are the minimum. For any non-local install you also need the
 platform pieces below — a bare cluster is **not** enough to reach a working,
 TLS-terminated login.
 
 ### Cluster & tooling
-- A Kubernetes cluster (v1.27 or newer recommended) with **at least 3 worker nodes of 2 vCPU / 4 GiB each**. The default 3-node Raft OpenBao uses pod anti-affinity and the ACME HTTP solver needs headroom. For a single-node evaluation use the dev mode below.
-- `kubectl` and `helm` v3 CLIs installed and pointed at the cluster.
+- Kubernetes 1.30 or later (required: the chart's `kubeVersion` refuses older clusters) with **at least 3 worker nodes of 2 vCPU / 4 GiB each**. The default 3-node Raft OpenBao uses pod anti-affinity and the ACME HTTP solver needs headroom. For a single-node evaluation use the dev mode below.
+- `kubectl` and `helm` 3.15 or later installed and pointed at the cluster. Older Helm 3 releases render `helm template` for Kubernetes 1.29 and fail the `kubeVersion` check unless you pass `--kube-version`.
 - **A registry pull secret** — create a docker-registry Secret from the
   credentials above, then reference it in your values. The chart wires no pull
   secret by default, so both steps are needed; miss either one and the pods stay
