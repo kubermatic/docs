@@ -194,6 +194,32 @@ Quick checklist for an existing release:
   Then run `helm upgrade` again. Use the command printed in your own Job log if it differs (for example if you changed `openbao.kubernetesAuth.chartRole.policies`). If you no longer have a way to log in, generate a break-glass token with `bao operator generate-root` and the stored unseal keys.
 - **If the init Job fails to write the role:** a failed write now fails the Job with `could not write ... the Kubernetes-auth bootstrap is incomplete`. The root token existed only inside that Job, so recover with `bao operator generate-root`.
 
+#### OpenBao sign-in uses its own Dex client; the CLI callback is opt-in (action required)
+
+- **Who is affected:** installs with the bundled OpenBao and Dex (`openbao.enabled=true`, `dex.enabled=true`, `openbao.oidc.enabled=true`, the default for OIDC).
+- **What changes:**
+  - Dex gets a second static client, `openbao.oidc.clientId` (default `openbao`). OpenBao's OIDC configuration and the `secureguard` role use that client and the audience `openbao` instead of the dashboard's `secureguard`. The config hook rewrites both on `helm upgrade`.
+  - The client secret is generated into the `<fullname>-openbao-oidc` Secret, key `openbao-oidc-client-secret`. It is kept on uninstall and reused on upgrade. With `auth.existingSecret`, add the key named by `auth.existingSecretKeys.openbaoOidcClientSecret` to that Secret first; Dex reads it as `SECUREGUARD_OPENBAO_OIDC_CLIENT_SECRET`.
+  - Dex restarts during the upgrade, before the OpenBao config hook runs.
+  - If `openbao.oidc.clientId` equals `auth.oidc.clientId` or a client in `dex.config.staticClients`, the chart fails to render with a message naming the clash; choose another id.
+  - `http://localhost:8250/oidc/callback` is no longer allowed on the OpenBao Dex client or role. The UI callback is still added from `openbaoIngress.host`.
+- **Fix:** if you sign in with `bao login -method=oidc`, add the callback to your values and upgrade again:
+
+  ```yaml
+  openbao:
+    oidc:
+      allowedRedirectURIs: ["http://localhost:8250/oidc/callback"]
+  ```
+
+  Entries must be absolute `http` or `https` URIs; anything else fails the render. Any process on the user's machine that listens on port 8250 can receive an authorization code, so allow it only where you need it. If you configured OpenBao's OIDC by hand, point it at the new client: see [OpenBao User Guide]({{< ref "../openbao-basics/" >}}).
+
+#### OpenBao bootstrap token for installs without the init Job
+
+- **Who is affected:** installs with the bundled OpenBao and `openbao.init.enabled=false` (for example KMS auto-unseal).
+- **What changes:** the chart no longer assumes the root token `root`. For the first bootstrap, create a Secret that holds an OpenBao admin token in the release namespace and set `openbao.config.tokenSecret.name` (and `key`, default `token`). The config hook Job then enables Kubernetes auth and creates the `admin` policy and the `secureguard-admin` role if they do not exist. Without the Secret the hook logs in as the `<release>-openbao-ops` ServiceAccount, so the role must already exist; a first bootstrap fails with a message that points to this setting. The reconcile CronJob never gets the token.
+- **Handle the token as an admin credential:** the proxy, the agent and federation Roles and the bundled ESO controller can read Secrets in the release namespace. Create the Secret right before the install, delete it afterwards and unset `openbao.config.tokenSecret.name`. If you delete the Secret and leave the value set, the hook falls back to the ServiceAccount login.
+- **Existing installs:** an existing role is left as it is, so the token does not rebind a role that is still bound to the proxy account. Use the rebind steps in [OpenBao admin role moves to a dedicated account](#openbao-admin-role-moves-to-a-dedicated-account).
+
 #### `values-production.yaml` is removed
 
 - **Who is affected:** anyone running `helm install` or `helm upgrade` with `-f values-production.yaml` from the chart. The file was never tested in CI and did not turn off any development default, so it is gone; the chart ships only `values.yaml`.

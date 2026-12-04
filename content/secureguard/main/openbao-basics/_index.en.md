@@ -127,7 +127,7 @@ The commands also assume the default release name `secureguard` and the namespac
    export BAO_ADDR=https://<openbao-host>
    export BAO_TOKEN=$(bao write -field=token auth/kubernetes/login \
      role=secureguard-admin \
-     jwt="$(kubectl -n secureguard-system create token secureguard-proxy --duration=10m)")
+     jwt="$(kubectl -n secureguard-system create token secureguard-openbao-ops --audience=openbao --duration=10m)")
    bao token lookup
    ```
 
@@ -135,6 +135,10 @@ The commands also assume the default release name `secureguard` and the namespac
 
    {{% notice tip %}}
    The session expires after about 15 minutes. If a later command says `permission denied`, repeat this step.
+   {{% /notice %}}
+
+   {{% notice note %}}
+   The role accepts only the `<release>-openbao-ops` ServiceAccount with a token whose audience is `openbao`. If the login is refused, the role may still be bound to the proxy account from an older chart version: see [Upgrade Guides]({{< ref "../upgrade-guides/#openbao-admin-role-moves-to-a-dedicated-account" >}}).
    {{% /notice %}}
 
 3. **Check whether OIDC is already enabled**
@@ -150,13 +154,13 @@ The commands also assume the default release name `secureguard` and the namespac
    This turns on OIDC sign-in, shows it on the sign-in screen, and points it at your SecureGuard (Dex) login.
 
    ```bash
-   export OIDC_CLIENT_SECRET=$(kubectl -n secureguard-system get secret secureguard-auth \
-     -o jsonpath='{.data.oidc-client-secret}' | base64 -d)
+   export OIDC_CLIENT_SECRET=$(kubectl -n secureguard-system get secret secureguard-openbao-oidc \
+     -o jsonpath='{.data.openbao-oidc-client-secret}' | base64 -d)
    bao auth enable -description="Dex OIDC" oidc
    bao auth tune -listing-visibility=unauth oidc/
    bao write auth/oidc/config \
      oidc_discovery_url="https://<dex-host>/dex" \
-     oidc_client_id="secureguard" \
+     oidc_client_id="openbao" \
      oidc_client_secret="${OIDC_CLIENT_SECRET}" \
      default_role="secureguard"
    ```
@@ -178,8 +182,8 @@ The commands also assume the default release name `secureguard` and the namespac
 
    ```bash
    bao write auth/oidc/role/secureguard \
-     bound_audiences="secureguard" \
-     allowed_redirect_uris="https://<openbao-host>/ui/vault/auth/oidc/oidc/callback","http://localhost:8250/oidc/callback" \
+     bound_audiences="openbao" \
+     allowed_redirect_uris="https://<openbao-host>/ui/vault/auth/oidc/oidc/callback" \
      user_claim="email" \
      oidc_scopes="openid,email,profile" \
      role_type="oidc" \
@@ -196,10 +200,9 @@ The commands also assume the default release name `secureguard` and the namespac
    bao write auth/oidc/role/secureguard-admin - <<'EOF'
    {
      "role_type": "oidc",
-     "bound_audiences": ["secureguard"],
+     "bound_audiences": ["openbao"],
      "allowed_redirect_uris": [
-       "https://<openbao-host>/ui/vault/auth/oidc/oidc/callback",
-       "http://localhost:8250/oidc/callback"
+       "https://<openbao-host>/ui/vault/auth/oidc/oidc/callback"
      ],
      "user_claim": "email",
      "oidc_scopes": ["openid", "email", "profile"],
@@ -211,6 +214,8 @@ The commands also assume the default release name `secureguard` and the namespac
    ```
 
    You should see `Success! Data written to: auth/oidc/role/secureguard-admin`.
+
+   To sign in with `bao login -method=oidc`, also add `"http://localhost:8250/oidc/callback"` to `allowed_redirect_uris` in both roles and to `openbao.oidc.allowedRedirectURIs` in the chart values. The chart does not allow it by default.
 
    To give more people admin access, add their email to the `email` list under `bound_claims` and run this step again. If you use the demo static Dex admin (`dex.staticAdmin.enabled=true`), add `admin@secureguard.local` to the list as well.
 
