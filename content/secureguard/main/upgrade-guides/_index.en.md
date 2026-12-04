@@ -177,6 +177,23 @@ Quick checklist for an existing release:
 - **Stricter install hook:** with the CronJob off, the post-install hook fails the release when OpenBao cannot reach Dex within `openbao.oidc.discoveryTimeoutSeconds` (default 60), and the release fails (on install Helm reports `INSTALLATION FAILED: failed post-install`). Raise the timeout, or make Dex reachable first (DNS and certificate ready). With the CronJob on, `openbao.oidc.failOnUnreachable` (default `false`) decides: the release succeeds and the CronJob retries, failing its runs until OIDC is configured.
 - **Dev mode guard:** the chart no longer renders `openbao.server.dev.enabled` together with an Ingress, a Gateway route, the sub-chart's own ingress or route, a `LoadBalancer` Service, `hostNetwork` or `openbao.extraObjects`. The error reads `openbao.server.dev.enabled cannot be combined with <setting>: dev-mode OpenBao is unsealed with a well-known dev root token and must stay cluster-internal. Disable dev mode or remove the exposure.` Disable dev mode or remove the exposure; `NodePort` remains allowed. There is no override.
 
+#### OpenBao admin role moves to a dedicated account
+
+- **Who is affected:** installs that use the bundled OpenBao and initialised it with an earlier chart version. New installs are not affected. The chart now binds the `secureguard-admin` Kubernetes-auth role to the `<release>-openbao-ops` ServiceAccount with audience `openbao`, instead of the proxy ServiceAccount. The init Job writes that role only on the first initialisation, so an existing install keeps the old binding until you rebind it.
+- **What you will see:** `helm upgrade` fails in the post-upgrade config hook. The Job log (`kubectl -n <namespace> logs job/<release>-openbao-config`) shows `Kubernetes-auth login as role secureguard-admin failed` followed by the exact commands for your release. The Job keeps retrying until the Helm timeout, so the failure can take several minutes to appear.
+- **Fix:** the root token was revoked at init, so first log in with the account the role is still bound to (the proxy ServiceAccount, shown in the Job log), then rebind the role with the token that returns. Run these from a shell with `bao` pointed at your OpenBao (for example inside the pod with `kubectl exec`):
+
+  ```shell
+  kubectl -n <namespace> create token <proxy-serviceaccount> | bao write -field=token auth/kubernetes/login role=secureguard-admin jwt=-
+  export BAO_TOKEN=<the token printed above>
+  bao write auth/kubernetes/role/secureguard-admin \
+    bound_service_account_names=<release>-openbao-ops bound_service_account_namespaces=<namespace> \
+    audience=openbao token_policies=admin token_ttl=15m token_max_ttl=15m token_no_default_policy=true
+  ```
+
+  Then run `helm upgrade` again. Use the command printed in your own Job log if it differs (for example if you changed `openbao.kubernetesAuth.chartRole.policies`). If you no longer have a way to log in, generate a break-glass token with `bao operator generate-root` and the stored unseal keys.
+- **If the init Job fails to write the role:** a failed write now fails the Job with `could not write ... the Kubernetes-auth bootstrap is incomplete`. The root token existed only inside that Job, so recover with `bao operator generate-root`.
+
 #### `values-production.yaml` is removed
 
 - **Who is affected:** anyone running `helm install` or `helm upgrade` with `-f values-production.yaml` from the chart. The file was never tested in CI and did not turn off any development default, so it is gone; the chart ships only `values.yaml`.
