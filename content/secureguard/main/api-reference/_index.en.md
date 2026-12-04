@@ -85,7 +85,7 @@ Health-checks a specific cluster by connecting to its Kubernetes API server.
 
 ### `POST /api/clusters/kubeconfig`
 
-Uploads a kubeconfig to register new clusters. Each context becomes a Kubernetes Secret labeled `secureguard.io/cluster-kubeconfig=true`. Persistence is **synchronous**: the endpoint returns `200` only once the per-cluster Secrets are written; on failure the just-added clusters are rolled back and `502` is returned. The uploaded credential itself is never persisted — it is exchanged for a short-lived token at registration (see [Short-Lived Remote-Cluster Tokens]({{< ref "../advanced-configuration/#short-lived-remote-cluster-tokens" >}})).
+Uploads a kubeconfig to register new clusters. Unless `clusterName` is set, each context becomes a Kubernetes Secret labeled `secureguard.io/cluster-kubeconfig=true`. Persistence is **synchronous**: the endpoint returns `200` only once the per-cluster Secrets are written; on failure the just-added clusters are rolled back and `502` is returned. The uploaded credential itself is never persisted — it is exchanged for a short-lived token at registration (see [Short-Lived Remote-Cluster Tokens]({{< ref "../advanced-configuration/#short-lived-remote-cluster-tokens" >}})).
 
 **Content-Type:** `multipart/form-data`
 
