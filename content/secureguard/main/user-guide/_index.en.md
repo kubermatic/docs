@@ -255,9 +255,17 @@ The **cluster selector** in the top bar lets you scope the view to a specific cl
 
 Navigate to **Clusters** (the Cluster Management page) and click **Add Cluster**. A three-step wizard walks you through registration:
 
-1. **Configure** — Choose a cluster name (lowercase RFC 1123), an environment label, and whether to register an **SG Agent** for the cluster. Registering an agent enables heartbeat health reporting and ESO lifecycle management (ESODeployments) on that cluster; without it, the cluster is view-only through the proxy.
+1. **Configure** — Choose a cluster name, an environment label, and whether to register an **SG Agent** for the cluster. Registering an agent enables heartbeat health reporting and ESO lifecycle management (ESODeployments) on that cluster; without it, the cluster is view-only through the proxy.
 2. **Setup** — The wizard generates the exact `kubectl` commands to run against the target cluster: they create a dedicated least-privilege, read-only ServiceAccount for SecureGuard. Use **Copy All Commands** and run them with cluster-admin rights on the target.
-3. **Upload** — Drag-and-drop or select the kubeconfig. Each context becomes a registered cluster.
+3. **Upload** — Drag-and-drop or select the kubeconfig. It must hold a single context. The cluster is registered under the name you chose in step 1, whatever the kubeconfig's context is called, and the success message shows that name.
+
+The cluster name is how the cluster appears everywhere in SecureGuard: the cluster selector, the Clusters page, its SG Agent and its ESODeployments. The wizard refuses a name in step 1, before you run anything on the target cluster, when it:
+
+- is not a lowercase RFC 1123 label: at most 63 lowercase letters, digits and `-`, starting and ending with a letter or digit;
+- starts with `kind-` (SecureGuard removes that prefix from cluster names, so the cluster would get a different name);
+- is already the name of a cluster on the Clusters page.
+
+**Next** stays disabled while the wizard loads the names of the existing clusters, and when they cannot be loaded. Step 1 only knows the clusters the Clusters page lists. The proxy checks the name again when you upload and refuses it then if it is taken: by a cluster registered in the meantime, by a registered cluster whose kubeconfig fails to load (it is not listed), or by the management cluster's ID (`proxy.managementClusterID`) before that cluster is registered. See [Add Cluster Refuses the Cluster Name or the Kubeconfig]({{< ref "../troubleshooting/#add-cluster-refuses-the-cluster-name-or-the-kubeconfig" >}}).
 
 On upload, the proxy immediately replaces the kubeconfig's credential with a **short-lived, self-renewing token** — the uploaded credential is never persisted. See [Short-Lived Remote-Cluster Tokens]({{< ref "../advanced-configuration/#short-lived-remote-cluster-tokens" >}}).
 

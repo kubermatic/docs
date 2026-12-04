@@ -126,9 +126,15 @@ When an `ExternalSecret` fails to sync, ESO will update the `status` block of th
 ### Uploaded Kubeconfig Not Showing Clusters
 - **Cause**: The kubeconfig upload succeeded but clusters aren't appearing.
 - **Resolution**:
-  1. Verify the upload response included the expected context names.
+  1. Verify the upload response included the expected cluster names. A cluster is registered under the name entered in Add Cluster, not under its kubeconfig context name.
   2. Check proxy logs for errors during per-cluster Secret creation.
   3. Confirm the per-cluster Secret exists and carries the discovery label: `kubectl get secrets -n secureguard-system -l secureguard.io/cluster-kubeconfig=true`. In-cluster, the proxy watches these Secrets via an informer, so new registrations appear without a pod restart.
+
+### Add Cluster Refuses the Cluster Name or the Kubeconfig
+- **Cause**: The cluster name is not a lowercase RFC 1123 label of at most 63 characters, starts with `kind-`, or is already taken. Or the uploaded kubeconfig holds more than one context, while Add Cluster registers one cluster under the name you entered. Step 1 checks the name only against the clusters on the Clusters page. Two taken names pass step 1 and are refused only at upload, with `a cluster named "<name>" already exists`: a registered cluster whose kubeconfig fails to load, which the Clusters page does not list, and the management cluster's ID (`proxy.managementClusterID`) before that cluster is registered.
+- **Resolution**:
+  1. Choose another name; the error under the name field or the upload error says which rule it breaks. A registered cluster keeps its name even when it is unreachable or its kubeconfig fails to load. A cluster whose kubeconfig fails to load is not on the Clusters page, so it cannot be removed there: check the proxy logs for why it does not load, and to free its name delete its Secret with `kubectl delete secret cluster-kc-<name> -n secureguard-system`. The management cluster's ID stays reserved.
+  2. Upload the kubeconfig that the wizard's setup commands write, or reduce yours to the one context of the cluster you are adding (`kubectl config view --minify --flatten --context <context>`).
 
 ### Kubeconfig Upload Rejected at Registration
 - **Cause**: The proxy replaces the uploaded credential with a short-lived minted token. A credential that cannot provision the remote ServiceAccount (e.g. a narrowly scoped bearer token) is rejected — there is no "store as-is" mode.

@@ -85,7 +85,7 @@ Health-checks a specific cluster by connecting to its Kubernetes API server.
 
 ### `POST /api/clusters/kubeconfig`
 
-Uploads a kubeconfig to register new clusters. Each context becomes a Kubernetes Secret labeled `secureguard.io/cluster-kubeconfig=true`. Persistence is **synchronous**: the endpoint returns `200` only once the per-cluster Secrets are written; on failure the just-added clusters are rolled back and `502` is returned. The uploaded credential itself is never persisted — it is exchanged for a short-lived token at registration (see [Short-Lived Remote-Cluster Tokens]({{< ref "../advanced-configuration/#short-lived-remote-cluster-tokens" >}})).
+Uploads a kubeconfig to register new clusters. Unless `clusterName` is set, each context becomes a Kubernetes Secret labeled `secureguard.io/cluster-kubeconfig=true`. Persistence is **synchronous**: the endpoint returns `200` only once the per-cluster Secrets are written; on failure the just-added clusters are rolled back and `502` is returned. The uploaded credential itself is never persisted — it is exchanged for a short-lived token at registration (see [Short-Lived Remote-Cluster Tokens]({{< ref "../advanced-configuration/#short-lived-remote-cluster-tokens" >}})).
 
 **Content-Type:** `multipart/form-data`
 
@@ -93,7 +93,11 @@ Uploads a kubeconfig to register new clusters. Each context becomes a Kubernetes
 |---|---|---|---|
 | `kubeconfig` | file | Yes | The kubeconfig file to upload |
 | `registerAgent` | string | No | Set to `"true"` to create an SGAgent CR |
-| `clusterName` | string | No | Name for the SGAgent (defaults to the first context) |
+| `clusterName` | string | No | The cluster's name (its ID). The kubeconfig must then hold a single context, which is stored under this name; the SGAgent, if created, is named after it too. When omitted, every context registers a cluster named after the context, without a leading `kind-` |
+
+A cluster name must be a lowercase RFC 1123 label (at most 63 lowercase letters, digits and `-`), and a `clusterName` must not start with `kind-`. The upload is refused with `400`, before the target cluster is contacted or anything is stored, when a cluster name is not valid (for example a context named `admin@kubernetes` uploaded without `clusterName`), is already registered, or would be used by two contexts of the same file (`kind-a` and `a`), or when `clusterName` is sent with a kubeconfig holding more than one context.
+
+The response lists the names the clusters were registered under:
 
 ```json
 { "contexts": ["cluster-1", "cluster-2"], "agentCreated": true }

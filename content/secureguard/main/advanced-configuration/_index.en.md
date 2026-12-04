@@ -296,7 +296,7 @@ cookie jar, fetch the token from the session endpoint:
 CSRF=$(curl -s -b cookies.txt http://localhost:3001/api/auth/user | jq -r .csrfToken)
 ```
 
-This creates per-cluster Secrets and optionally registers an SGAgent CR. See the [API Reference]({{< ref "../api-reference/" >}}) for details.
+This registers the cluster as `prod-us-east`, the `clusterName`, whatever the kubeconfig's context is called, so the kubeconfig must hold a single context. Leave `clusterName` out to register every context of a kubeconfig, each under its context name. The call stores a per-cluster Secret and optionally registers an SGAgent CR. See the [API Reference]({{< ref "../api-reference/" >}}) for details.
 
 **How registration is stored and discovered.** Each uploaded cluster becomes a
 Secret in the SecureGuard namespace carrying the discovery label
