@@ -101,6 +101,8 @@ Beyond installing the components, the chart performs several pieces of automatio
 
 {{% notice note %}}
 The **SG Agent** and **Federation** are opt-in. Without `sgAgent.enabled=true` there are no ESODeployment reconciliation, heartbeats, or ESO auto-discovery — the related dashboard pages stay empty. See [Multi-Cluster Deployments]({{< ref "../advanced-configuration/#multi-cluster-deployments" >}}) and the [Federation guide]({{< ref "../federation/" >}}).
+
+Running more than one SG Agent replica (`sgAgent.replicaCount` above `1`) requires `sgAgent.leaderElect=true`; the install fails otherwise.
 {{% /notice %}}
 
 **Automatic wiring** (each can be disabled):

@@ -116,7 +116,7 @@ The React UI and **Go proxy** are stateless applications deployed as standard Ku
 
 ### Upgrading the SG Agent Controller
 
-The SG Agent Controller (`agent/`) is a Go controller-runtime binary deployed as a Kubernetes Deployment. It follows the same rolling update pattern as the proxy — Helm will perform a standard rolling rollout of the new ReplicaSet. No special migration steps are required; the controller is stateless and will automatically resume reconciliation of SGAgent and ESODeployment resources after restart.
+The SG Agent Controller (`agent/`) is a Go controller-runtime binary deployed as a Kubernetes Deployment. It follows the same rolling update pattern as the proxy — Helm will perform a standard rolling rollout of the new ReplicaSet. Running more than one replica needs `sgAgent.leaderElect=true` (see [More than one SG Agent replica requires leader election](#more-than-one-sg-agent-replica-requires-leader-election-action-required)). Otherwise no special migration steps are required; the controller is stateless and will automatically resume reconciliation of SGAgent and ESODeployment resources after restart.
 
 ## Version-Specific Notes
 
@@ -221,6 +221,13 @@ Quick checklist for an existing release:
 - **What changes:** the chart no longer assumes the root token `root`. For the first bootstrap, create a Secret that holds an OpenBao admin token in the release namespace and set `openbao.config.tokenSecret.name` (and `key`, default `token`). The config hook Job then enables Kubernetes auth if needed and writes the `admin` policy and the `secureguard-admin` role, bound to the `<release>-openbao-ops` ServiceAccount. Without the Secret the hook logs in as the `<release>-openbao-ops` ServiceAccount, so the role must already exist; a first bootstrap fails with a message that points to this setting. The reconcile CronJob never gets the token.
 - **Handle the token as an admin credential:** the proxy Role, the agent and federation Roles (when enabled) and the bundled ESO controller can read Secrets in the release namespace; the ESO controller reads them cluster-wide unless you set `external-secrets.scopedRBAC=true`. Create the Secret right before the install, delete it afterwards and unset `openbao.config.tokenSecret.name`. If you delete the Secret and leave the value set, the hook falls back to the ServiceAccount login.
 - **Existing installs:** with the token set, the hook overwrites an existing `admin` policy and `secureguard-admin` role, so a role that is still bound to the proxy account is rebound to the ops account. This also resets any manual change to that policy or role. Without the token, the hook leaves the role alone: use the rebind steps in [OpenBao admin role moves to a dedicated account](#openbao-admin-role-moves-to-a-dedicated-account).
+
+#### More than one SG Agent replica requires leader election (action required)
+
+- **Who is affected:** anyone who sets `sgAgent.replicaCount` above `1` without `sgAgent.leaderElect=true`. Without leader election every replica reconciles the same ESODeployments, so the chart now fails the render instead of deploying it.
+- **Fix:** set `sgAgent.leaderElect=true`, or set `sgAgent.replicaCount=1`.
+- **Rollout:** with leader election off (the default), the agent Deployment now rolls out with `maxSurge: 0` and `maxUnavailable: 1`, so the old agent stops before the new one starts. To use your own update strategy, set `sgAgent.strategy`. If you switch an existing agent Deployment to `Recreate` on a release installed with Helm 4 (server-side apply), run that upgrade once with `helm upgrade --server-side=false`.
+- **Scheduling:** `sgAgent` and `federation` now have their own `nodeSelector`, `tolerations`, `affinity`, `priorityClassName`, `topologySpreadConstraints` and `terminationGracePeriodSeconds` values. The top-level keys apply to the dashboard only.
 
 #### `values-production.yaml` is removed
 
