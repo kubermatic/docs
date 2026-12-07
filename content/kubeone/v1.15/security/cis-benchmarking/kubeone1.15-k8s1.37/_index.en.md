@@ -27,6 +27,10 @@ trivy k8s --compliance=k8s-cis-1.23 --report summary --timeout=1h --tolerations 
 Trivy runs a `node-collector` job on every node, including control plane nodes. If a control plane node has no requestable CPU left (for example, when add-ons were scheduled on it before any worker node joined), the job stays `Pending` and the scan fails with `DeadlineExceeded`. Restarting the affected add-on deployments (for example, `kubectl -n kube-system rollout restart deployment/metrics-server deployment/coredns`) lets them move to the worker nodes.
 {{% /notice %}}
 
+{{% notice note %}}
+To verify [kubermatic/kubeone#4350](https://github.com/kubermatic/kubeone/pull/4350), the benchmark was run again on a cluster created with KubeOne built from the `main` branch (commit `2f59e969`). All files in `/etc/cni/net.d` had `0600` permissions, but Trivy still reported 1.1.9 as failed, because its check reads the permissions of the `/etc/cni/net.d` directory (`0700`) instead of the files inside it. With the fixed check proposed in [aquasecurity/trivy-checks#695](https://github.com/aquasecurity/trivy-checks/pull/695), 1.1.9 passes. All other results were the same as with KubeOne v1.15.1.
+{{% /notice %}}
+
 ### Results
 
 Summary Report for compliance: CIS Kubernetes Benchmarks v1.23
@@ -113,7 +117,9 @@ Each control in the CIS Kubernetes Benchmark was evaluated. These are the possib
 
 **Result:** 🔴 Fail
 
-**Details:** The `kubernetes-cni` package ships an empty `/etc/cni/net.d/.kubernetes-cni-keep` file with `0644` permissions. KubeOne v1.15.1 does not fix the permissions of hidden files in `/etc/cni/net.d`. This is fixed in [kubermatic/kubeone#4350](https://github.com/kubermatic/kubeone/pull/4350).
+**Details:** The `kubernetes-cni` package ships an empty `/etc/cni/net.d/.kubernetes-cni-keep` file with `0644` permissions. KubeOne v1.15.1 does not fix the permissions of hidden files in `/etc/cni/net.d`. This is fixed in [kubermatic/kubeone#4350](https://github.com/kubermatic/kubeone/pull/4350) and will be part of the next KubeOne release.
+
+Trivy v0.76.2 still reports this control as failed with the fix, because its check reads the permissions of the `/etc/cni/net.d` directory instead of the files inside it. A fix for the check is proposed in [aquasecurity/trivy-checks#695](https://github.com/aquasecurity/trivy-checks/pull/695).
 
 ---
 
