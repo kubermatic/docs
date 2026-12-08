@@ -32,9 +32,10 @@ The installer checks the whole file when it loads it, and stops before it change
 11. [Dashboard](#dashboard)
 12. [cert-manager](#cert-manager)
 13. [VM Migration from vSphere](#vm-migration-from-vsphere)
-14. [Platform Feature Gates](#platform-feature-gates)
-15. [KDP Integration](#kdp-integration)
-16. [Complete Example](#complete-example)
+14. [VM Rebalancing](#vm-rebalancing)
+15. [Platform Feature Gates](#platform-feature-gates)
+16. [KDP Integration](#kdp-integration)
+17. [Complete Example](#complete-example)
 
 ---
 
@@ -1060,6 +1061,25 @@ VMware's Virtual Disk Development Kit (VDDK) lets Forklift copy disks faster tha
 Forklift then uses it for every vSphere provider that doesn't name its own image. In KDP mode, providers may not name their own, so `vddk.image` is the only way to give KDP projects VDDK.
 
 With `vddk.image` set, Forklift runs the pods of a migration plan as the ServiceAccount `kubev-migration`, unless the plan names its own. The KubeV controller-manager creates it in each plan's target namespace. With `vddk.imagePullSecret`, the credentials are kept as the Secret `kubev-vddk-pull` in the `kubermatic-virtualization` namespace and copied into each plan's target namespace for as long as a plan targets it. Anyone who can read Secrets there can read the copy, so use a token that can only pull.
+
+---
+
+## VM Rebalancing
+
+The `rebalancing` section turns on VM rebalancing: the Kubernetes descheduler live-migrates VMs that break their spreading rules, for example the control plane VMs of a cluster that ended up on one host after an upgrade. Only VMs that can live-migrate are moved. The [VM Rebalancing]({{< ref "tutorials-howtos/vm-rebalancing" >}}) guide explains which VMs move, how often, and how to keep a VM where it is.
+
+```yaml
+rebalancing:
+  enabled: true
+  dryRun: false
+```
+
+| Field | Required | Default | Description |
+|---|---|---|---|
+| `enabled` | No | `false` | Installs the descheduler in `kube-system`, and a Kyverno policy that marks the VMs it may move. Requires VMs to be able to run on more than one node (at least two static workers, or two control plane nodes on a cluster without static workers), and `kubevirt.evictionStrategy` unset, `LiveMigrate` or `External`. |
+| `dryRun` | No | `false` | The descheduler logs the VMs it would move and moves none. Has no effect unless `enabled` is set. |
+
+Turning rebalancing off removes the descheduler and the policy. The labels the policy set on VMs stay and have no effect.
 
 ---
 
