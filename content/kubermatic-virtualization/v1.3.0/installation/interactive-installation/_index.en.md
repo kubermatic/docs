@@ -136,7 +136,7 @@ The filesystem path to the SSH private key file used for passwordless authentica
 
 - Key file permissions are set correctly (typically `600`)
 - The corresponding public key is authorized on the target node
-- The key is not passphrase-protected. To use a passphrase-protected key through an SSH agent, use the [declarative installation]({{< ref "../declarative-installation#ssh-authentication" >}})
+- The key is not passphrase-protected. To use a passphrase-protected key through an SSH agent, use the [declarative installation]({{< ref "../declarative-installation#ssh-authentication" >}}).
 
 ![Node Configuration](./assets/4-node-config-page.png)
 

@@ -57,6 +57,7 @@ The installer connects to every host over SSH. Each host authenticates in one of
 - **An SSH agent**: leave `sshPrivateKeyFile` out, and the installer uses the keys of the SSH agent in `SSH_AUTH_SOCK`. This is the way to use a passphrase-protected key.
 
 ```bash
+eval "$(ssh-agent -s)"
 ssh-add /home/user/.ssh/cluster-key
 kubev apply -f cluster.yaml
 ```
@@ -68,7 +69,7 @@ controlPlane:
       sshUsername: "ubuntu"
 ```
 
-A host can name another agent with `sshAgentSocket`. See [HostConfig Fields]({{< ref "../../configuration-guide#hostconfig-fields" >}}) for both fields.
+A host can name another agent with `sshAgentSocket`. See [SSH Authentication]({{< ref "../../configuration-guide#ssh-authentication" >}}) in the Configuration Guide for both fields.
 
 ### Minimal Configuration Example
 
@@ -356,18 +357,6 @@ ls -la /home/user/.ssh/id_rsa
 chmod 600 /home/user/.ssh/id_rsa
 ```
 
-**Error:** `no sshPrivateKeyFile is set and no SSH agent is available`
-
-**Solution:** The host has no key file, and `SSH_AUTH_SOCK` is not set. Set `sshPrivateKeyFile` to an unencrypted private key, or start an SSH agent and add the key to it:
-```bash
-eval "$(ssh-agent -s)"
-ssh-add /home/user/.ssh/id_rsa
-```
-
-**Error:** `sshPrivateKeyFile ... is protected by a passphrase`
-
-**Solution:** Remove `sshPrivateKeyFile` from the host and add the key to an SSH agent with `ssh-add`. See [SSH Authentication](#ssh-authentication).
-
 **Error:** `exactly one load balancer option must be specified`
 
 **Solution:** Set either `metallb` or `none`, not both:
@@ -380,6 +369,34 @@ loadBalancer:
   # none: {}
 ```
 
+### SSH Authentication Errors
+
+`apply` and `reset` report these before they connect to the nodes. Each one starts with the host it is about, such as `controlPlane.hosts[0]`.
+
+**Error:** `no sshPrivateKeyFile is set and no SSH agent is available`
+
+**Solution:** The host has no key file, and `SSH_AUTH_SOCK` is not set in the shell that runs the installer. Set `sshPrivateKeyFile` to an unencrypted private key, or start an SSH agent and add the key to it:
+```bash
+eval "$(ssh-agent -s)"
+ssh-add /home/user/.ssh/id_rsa
+```
+
+**Error:** `sshAgentSocket "env:NAME": the environment variable NAME is not set`
+
+**Solution:** The host's `sshAgentSocket` names a variable that is not set in the shell that runs the installer. Export it with the path of the agent's socket, or correct the name.
+
+**Error:** `cannot use the SSH agent at ...`
+
+**Solution:** No agent answers on that socket. Check that the agent is running, and that `SSH_AUTH_SOCK` or the host's `sshAgentSocket` holds its current socket path.
+
+**Error:** `the SSH agent at ... holds no keys`
+
+**Solution:** The host has no key file and its agent is empty. Add the key with `ssh-add`, and confirm with `ssh-add -l`.
+
+**Error:** `sshPrivateKeyFile ... is protected by a passphrase`
+
+**Solution:** Remove `sshPrivateKeyFile` from the host and add the key to an SSH agent with `ssh-add`. See [SSH Authentication](#ssh-authentication).
+
 ### Connection Issues
 
 **Error:** `failed to connect to host: connection refused`
@@ -388,6 +405,11 @@ loadBalancer:
 1. Verify SSH connectivity:
    ```bash
    ssh -i /home/user/.ssh/id_rsa ubuntu@192.168.1.10
+   ```
+
+   For a host without `sshPrivateKeyFile`, test with the keys of the SSH agent instead:
+   ```bash
+   ssh ubuntu@192.168.1.10
    ```
 
 2. Check firewall rules allow SSH (port 22)
