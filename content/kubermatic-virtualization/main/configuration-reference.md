@@ -1076,7 +1076,7 @@ rebalancing:
 
 | Field | Required | Default | Description |
 |---|---|---|---|
-| `enabled` | No | `false` | Installs the descheduler in `kube-system`, and a Kyverno policy that marks the VMs it may move. Requires VMs to be able to run on more than one node (at least two static workers, or two control plane nodes on a cluster without static workers), and `kubevirt.evictionStrategy` unset, `LiveMigrate` or `External`. |
+| `enabled` | No | `false` | Installs the descheduler in `kube-system`, and a Kyverno policy that marks the VMs it may move. Requires VMs to be able to run on more than one node (at least two static workers, or two control plane nodes on a cluster without static workers), and [`kubevirt.evictionStrategy`](#node-drains) unset, `LiveMigrate` or `External`. |
 | `dryRun` | No | `false` | The descheduler logs the VMs it would move and moves none. Has no effect unless `enabled` is set. |
 
 Turning rebalancing off removes the descheduler and the policy. The labels the policy set on VMs stay and have no effect.

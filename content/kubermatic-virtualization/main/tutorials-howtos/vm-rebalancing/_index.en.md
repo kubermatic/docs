@@ -44,10 +44,10 @@ or anything other than the two kinds of rule above.
 
 - VMs must be able to run on more than one node: at least two static workers, or two control plane
   nodes on a cluster without static workers.
-- The cluster-wide eviction strategy, `kubevirt.evictionStrategy`, must be unset, `LiveMigrate` or
-  `External`. `None` and `LiveMigrateIfPossible` are refused: under them an eviction can shut down a
-  VM instead of moving it. `apply` also checks the KubeVirt CR, so a strategy set there by hand is
-  refused too.
+- The cluster-wide eviction strategy, [`kubevirt.evictionStrategy`]({{< ref "../../configuration-guide#node-drains" >}}),
+  must be unset, `LiveMigrate` or `External`. `None` and `LiveMigrateIfPossible` are refused: under
+  them an eviction can shut down a VM instead of moving it. `apply` also checks the KubeVirt CR, so a
+  strategy set there by hand is refused too.
 
 ## Enable it
 
