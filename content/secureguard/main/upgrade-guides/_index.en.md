@@ -202,7 +202,7 @@ Quick checklist for an existing release:
   - The client secret is generated into the `<fullname>-openbao-oidc` Secret, key `openbao-oidc-client-secret`. It is kept on uninstall and reused on upgrade. With `auth.existingSecret`, add the key named by `auth.existingSecretKeys.openbaoOidcClientSecret` to that Secret first, and add a `dex.envVars` entry named `SECUREGUARD_OPENBAO_OIDC_CLIENT_SECRET` that reads that key from the same Secret; the render fails without it.
   - Dex restarts during the upgrade, before the OpenBao config hook runs.
   - If `openbao.oidc.clientId` equals `auth.oidc.clientId` or a client in `dex.config.staticClients`, the chart fails to render with a message naming the clash; choose another id.
-  - `http://localhost:8250/oidc/callback` is no longer allowed on the OpenBao Dex client or role. The UI callback is still added from `openbaoIngress.host`.
+  - `http://localhost:8250/oidc/callback` is no longer allowed on the OpenBao Dex client or role. The UI callback is still added from `openbaoIngress.host`, and from `gateway.hostnames.openbao` when the chart creates an HTTPS Gateway and `routes.openbao.enabled` is true.
   - OpenBao rejects an OIDC role without a redirect URI, so the chart now fails the render when OpenBao OIDC is on with Dex and neither `openbaoIngress.host` nor `openbao.oidc.allowedRedirectURIs` is set. The error names both and `openbao.oidc.enabled=false`. If you relied on the CLI callback alone, set one of these before upgrading.
   - The role is always written with `allowed_redirect_uris`, so an upgrade replaces the list on the existing role and the old CLI callback is removed from it.
 - **Fix:** if you sign in with `bao login -method=oidc`, add the callback to your values and upgrade again:
