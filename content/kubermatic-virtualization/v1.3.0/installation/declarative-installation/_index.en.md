@@ -49,6 +49,27 @@ export KUBEV_PASSWORD=mypassword
 kubev apply -f cluster.yaml
 ```
 
+### SSH Authentication
+
+The installer connects to every host over SSH. Each host authenticates in one of two ways:
+
+- **A key file**: set `sshPrivateKeyFile` to an unencrypted private key, as the examples below do.
+- **An SSH agent**: leave `sshPrivateKeyFile` out, and the installer uses the keys of the SSH agent in `SSH_AUTH_SOCK`. This is the way to use a passphrase-protected key.
+
+```bash
+ssh-add /home/user/.ssh/cluster-key
+kubev apply -f cluster.yaml
+```
+
+```yaml
+controlPlane:
+  hosts:
+    - address: "192.168.1.10"
+      sshUsername: "ubuntu"
+```
+
+See [HostConfig Fields]({{< ref "../../configuration-guide#hostconfig-fields" >}}) for the key requirements.
+
 ### Minimal Configuration Example
 
 ```yaml

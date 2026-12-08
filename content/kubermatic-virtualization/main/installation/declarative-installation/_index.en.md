@@ -49,6 +49,27 @@ export KUBEV_PASSWORD=mypassword
 kubev apply -f cluster.yaml
 ```
 
+### SSH Authentication
+
+The installer connects to every host over SSH. Each host authenticates in one of two ways:
+
+- **A key file**: set `sshPrivateKeyFile` to an unencrypted private key, as the examples below do.
+- **An SSH agent**: leave `sshPrivateKeyFile` out, and the installer uses the keys of the SSH agent in `SSH_AUTH_SOCK`. This is the way to use a passphrase-protected key.
+
+```bash
+ssh-add /home/user/.ssh/cluster-key
+kubev apply -f cluster.yaml
+```
+
+```yaml
+controlPlane:
+  hosts:
+    - address: "192.168.1.10"
+      sshUsername: "ubuntu"
+```
+
+A host can name another agent with `sshAgentSocket`. See [HostConfig Fields]({{< ref "../../configuration-guide#hostconfig-fields" >}}) for both fields.
+
 ### Minimal Configuration Example
 
 ```yaml
@@ -334,6 +355,18 @@ ls -la /home/user/.ssh/id_rsa
 # Fix permissions if needed
 chmod 600 /home/user/.ssh/id_rsa
 ```
+
+**Error:** `no sshPrivateKeyFile is set and no SSH agent is available`
+
+**Solution:** The host has no key file, and `SSH_AUTH_SOCK` is not set. Set `sshPrivateKeyFile` to an unencrypted private key, or start an SSH agent and add the key to it:
+```bash
+eval "$(ssh-agent -s)"
+ssh-add /home/user/.ssh/id_rsa
+```
+
+**Error:** `sshPrivateKeyFile ... is protected by a passphrase`
+
+**Solution:** Remove `sshPrivateKeyFile` from the host and add the key to an SSH agent with `ssh-add`. See [SSH Authentication](#ssh-authentication).
 
 **Error:** `exactly one load balancer option must be specified`
 

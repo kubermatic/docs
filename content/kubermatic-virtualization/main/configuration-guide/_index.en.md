@@ -91,7 +91,8 @@ Every node entry (control plane and worker alike) supports the following fields:
 |---|---|---|---|
 | `address` | Yes | — | Internal RFC-1918 IP address of the node. Must be reachable from the machine running `kubermatic-virtualization apply`. |
 | `sshUsername` | No | `root` | SSH login username. |
-| `sshPrivateKeyFile` | No | `""` | Path to a plaintext (unencrypted) private key file. |
+| `sshPrivateKeyFile` | No | `""` | Path to an unencrypted private key file. Without it, the installer authenticates with the keys of an SSH agent. See *Using an SSH agent* below. |
+| `sshAgentSocket` | No | `env:SSH_AUTH_SOCK` without `sshPrivateKeyFile` | The SSH agent to use: the path of its socket, or `env:` followed by the name of the environment variable that holds the path. See *Using an SSH agent* below. |
 | `labels` | No | `{}` | Kubernetes node labels to apply or remove. |
 | `annotations` | No | `{}` | Kubernetes node annotations to apply or remove. |
 | `tunnelInterface` | No | — | Per-node override for the Kube-OVN overlay NIC. See [Tunnel Interface](#tunnel-interface). |
@@ -102,7 +103,43 @@ Every node entry (control plane and worker alike) supports the following fields:
 - The key file must exist on the machine running `kubermatic-virtualization apply` and be readable by the invoking user.
 - The corresponding public key must be present in `~/.ssh/authorized_keys` on each target node.
 - Recommended permissions: `chmod 600 /path/to/key`.
-- Passphrase-protected keys are not supported. Use `ssh-keygen -p` to strip a passphrase or generate a dedicated deployment key.
+- The key file must be unencrypted. To use a passphrase-protected key, load it into an SSH agent instead, as described below.
+
+**Using an SSH agent:**
+
+A host without `sshPrivateKeyFile` is reached with the keys of the SSH agent whose socket is in the `SSH_AUTH_SOCK` environment variable. This is the way to use a passphrase-protected key: add it to the agent, and leave `sshPrivateKeyFile` out of the host.
+
+```bash
+eval "$(ssh-agent -s)"
+ssh-add /home/ops/.ssh/id_rsa
+kubermatic-virtualization apply -f cluster.yaml
+```
+
+```yaml
+controlPlane:
+  hosts:
+    - address: "192.168.1.10"
+      sshUsername: "ubuntu"
+```
+
+To use another agent, set `sshAgentSocket` on the host to the path of the agent's socket, or to `env:` followed by the name of the environment variable that holds the path:
+
+```yaml
+staticWorkers:
+  hosts:
+    - address: "192.168.1.20"
+      sshUsername: "ubuntu"
+      sshAgentSocket: "/run/user/1000/ssh-agent.socket"
+    - address: "192.168.1.21"
+      sshUsername: "ubuntu"
+      sshAgentSocket: "env:DEPLOY_SSH_AUTH_SOCK"
+```
+
+A host that sets both `sshPrivateKeyFile` and `sshAgentSocket` offers the key file first, and the agent's keys after it.
+
+`apply` and `reset` check every host before they connect. They stop with an error that names the host when it has no key file and no SSH agent is available, when the agent's socket cannot be reached, when the agent holds no keys, or when the key file is protected by a passphrase.
+
+Nested KDP does not use an SSH agent: it needs `sshPrivateKeyFile` on the first control plane host. See [Nested cluster]({{< ref "../kdp-integration/installation/nested" >}}).
 
 **Applying labels and annotations:**
 
