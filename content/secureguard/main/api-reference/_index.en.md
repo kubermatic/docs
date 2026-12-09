@@ -85,7 +85,7 @@ Health-checks a specific cluster by connecting to its Kubernetes API server.
 
 ### `POST /api/clusters/kubeconfig`
 
-Uploads a kubeconfig to register new clusters. Unless `clusterName` is set, each context becomes a Kubernetes Secret labeled `secureguard.io/cluster-kubeconfig=true`. Persistence is **synchronous**: the endpoint returns `200` only once the per-cluster Secrets are written; on failure the just-added clusters are rolled back and `502` is returned. The uploaded credential itself is never persisted — it is exchanged for a short-lived token at registration (see [Short-Lived Remote-Cluster Tokens]({{< ref "../advanced-configuration/#short-lived-remote-cluster-tokens" >}})).
+Uploads a kubeconfig to register new clusters. Unless `clusterName` is set, each context becomes a Kubernetes Secret labeled `secureguard.io/cluster-kubeconfig=true`. Persistence is **synchronous**: the endpoint returns `200` only once the per-cluster Secrets are written; if persisting fails, `502` is returned. Nothing already written is rolled back (see below). The uploaded credential itself is never persisted — it is exchanged for a short-lived token at registration (see [Short-Lived Remote-Cluster Tokens]({{< ref "../advanced-configuration/#short-lived-remote-cluster-tokens" >}})).
 
 **Content-Type:** `multipart/form-data`
 
@@ -96,6 +96,10 @@ Uploads a kubeconfig to register new clusters. Unless `clusterName` is set, each
 | `clusterName` | string | No | The cluster's name (its ID). The kubeconfig must then hold a single context, which is stored under this name; the SGAgent, if created, is named after it too. When omitted, every context registers a cluster named after the context, without a leading `kind-` |
 
 A cluster name must be a lowercase RFC 1123 label (at most 63 lowercase letters, digits and `-`), and a `clusterName` must not start with `kind-`. The upload is refused with `400`, before the target cluster is contacted or anything is stored, when a cluster name is not valid (for example a context named `admin@kubernetes` uploaded without `clusterName`), is already registered, or would be used by two contexts of the same file (`kind-a` and `a`), or when `clusterName` is sent with a kubeconfig holding more than one context.
+
+Registration is create-only: an upload never overwrites the kubeconfig Secret of a registered cluster. The `400` check above only sees the proxy replica that received the request, so before contacting the remote cluster the proxy also looks for the Secret `cluster-kc-<cluster-id>`. If it exists, the upload is refused with `409` and `a cluster named "<cluster-id>" is already registered`, for example because the cluster was registered through another replica, or by an upload running at the same moment. If that lookup fails, the upload gets `502` and nothing is contacted. Two uploads of the same new name at the same moment can both pass the lookup. The one that writes second also gets `409`, but only after its remote cluster was onboarded.
+
+Nothing is rolled back. If a kubeconfig with several contexts is refused on a later context, the Secrets already written for its earlier contexts stay, and those clusters are registered. A proxy started with a local kubeconfig file (local development) is the exception: it removes the upload's contexts from that file again. To replace a registration, remove the cluster first (`DELETE /api/clusters/{id}`) and register it again. A Secret named `cluster-kc-<cluster-id>` that does not carry the `secureguard.io/cluster-kubeconfig=true` label is not a registration. The `400` check and `DELETE` ignore it, so an upload of that name gets `409` until you delete the Secret with `kubectl`.
 
 The response lists the names the clusters were registered under:
 
@@ -182,5 +186,6 @@ All errors use a consistent JSON format:
 | `400` | Bad request (invalid input, malformed kubeconfig) |
 | `403` | Forbidden (path not in allowlist, watch/streaming request, missing or invalid CSRF token, insufficient user RBAC, or management cluster deletion) |
 | `404` | Cluster not found |
-| `502` | Upstream failure (cluster onboarding or per-cluster Secret persistence failed, invalid cluster TLS configuration) |
+| `409` | Conflict (an upload names a cluster whose kubeconfig Secret already exists, see `POST /api/clusters/kubeconfig`) |
+| `502` | Upstream failure (cluster onboarding, the cluster's Secret lookup or per-cluster Secret persistence failed, invalid cluster TLS configuration) |
 | `503` | No clusters available |
