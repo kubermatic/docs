@@ -110,6 +110,25 @@ kubectl -n <namespace> patch vm <name> --type merge \
 
 The pod still carries the old label until the VM is next stopped and started.
 
+## Upgrades and maintenance
+
+An upgrade with `kubermatic-virtualization apply` drains the nodes one after another. To the
+descheduler, every drain looks like an imbalance: it would start migrations of its own on top of
+the drain's, which share KubeVirt's migration limits and slow the drain down, and move VMs onto a
+node that was just upgraded, right before the next node is drained. So `apply` scales the
+descheduler to 0 replicas before the first drain, and back to 1 at the end of the run, once the
+platform components are upgraded too. During the drains:
+
+```bash
+kubectl -n kube-system get deployment descheduler
+```
+
+shows `0/0`. If the upgrade fails, `apply` says so, and rebalancing stays paused until the next
+successful `apply`.
+
+A manual `kubectl drain` does not pause rebalancing. The drained node is cordoned, so no VM is
+moved onto it, but VMs can still move between the other nodes while you work.
+
 ## Spreading rules for KKP and KubeLB VMs
 
 Rebalancing repairs the rules VMs already have; it does not add any. Keep the machine-controller's
