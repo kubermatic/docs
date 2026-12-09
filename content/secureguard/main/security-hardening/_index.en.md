@@ -41,19 +41,25 @@ For environments requiring end-to-end encryption:
 
 ## OIDC / Dex Hardening
 
-### Static Admin User
+### Client Secret (required)
 
-The default Helm deployment provisions a built-in static Dex admin user (`dex.staticAdmin.enabled: true`). By default its email is `admin@secureguard.local` and its **password is randomly auto-generated** (16 characters) and stored in the `<release>-dex-admin` Secret — there is no hardcoded password in the Helm path. Retrieve it with:
+The proxy and Dex authenticate to each other with an OIDC client secret. The chart has **no default** for it: set `auth.oidc.clientSecret` (or reference your own Secret with `auth.existingSecret`), or the install fails with `auth.oidc.clientSecret is required (or set auth.existingSecret)`. The proxy has no built-in default either: it refuses to start without `OIDC_CLIENT_SECRET`. A guessable or empty client secret therefore cannot be deployed by accident. Generate a strong value (for example `openssl rand -hex 32`) and keep it in your secrets manager.
+
+### Static Admin User (demo only)
+
+The static Dex admin user is **off by default** (`dex.staticAdmin.enabled: false`, and `dex.config.enablePasswordDB: false`). It exists for demos and local development. When you enable it (`dex.staticAdmin.enabled: true`), its email is `admin@secureguard.local` by default and its **password is randomly auto-generated** (16 characters) and stored in the `<release>-dex-admin` Secret — there is no hardcoded password in the Helm path. Retrieve it with:
 
 ```bash
 kubectl get secret <release>-dex-admin -n <namespace> -o jsonpath='{.data.password}' | base64 -d
 ```
 
+With Dex enabled, the chart refuses to install unless Dex has a login method: a connector in `dex.config.connectors` (recommended), the static admin, or your own `dex.config.enablePasswordDB: true` together with `dex.config.staticPasswords`. The error is `Dex has no login method: nobody could sign in. ...`, see [Troubleshooting]({{< ref "../troubleshooting/#install-fails-with-dex-has-no-login-method" >}}).
+
 {{% notice warning %}}
 **Local development and CI only:** the raw dev manifests in the source repository (`k8s/dex.yaml`) hardcode static passwords for `admin@secureguard.local` and `viewer@secureguard.local` (bcrypt hash of `admin`). These credentials exist **solely for kind-based local development and CI** and are **never** used by the Helm chart. Do not deploy the raw dev manifests to any shared or production cluster.
 {{% /notice %}}
 
-For any non-local deployment, either set a strong `dex.staticAdmin.password` explicitly, or disable the static admin entirely (`dex.staticAdmin.enabled: false`) and federate to a production IDP (see below).
+For any non-local deployment, leave the static admin off and federate to a production IDP (see below). If you must enable it on a shared cluster, set a strong `dex.staticAdmin.password` explicitly (or `dex.staticAdmin.existingSecret` with a bcrypt hash) and plan to remove it.
 
 ### Configure a Production IDP
 
@@ -75,11 +81,33 @@ dex:
 
 ### Session Security
 
-The proxy uses HTTP-only, SameSite=Lax session cookies with 8-hour expiry. For enhanced security:
+The proxy uses HTTP-only, SameSite=Lax session cookies with an 8-hour lifetime, and the proxy **enforces** the 8 hours itself: it returns `401` for a session cookie that was signed more than 8 hours ago. Earlier versions only set the 8 hours as the browser's cookie `Max-Age`, while the signed cookie value stayed valid for 30 days, so a cookie copied out of a browser kept working after the browser dropped it. Signing in through `/api/auth/login` always starts from a signed-out session, so an existing cookie cannot be renewed past the 8 hours that way.
+
+What is **not** enforced:
+
+- **No sliding expiry:** an authenticated request does not extend the session. Everyone signs in again after 8 hours.
+- **No server-side revocation:** the session lives in a signed cookie and the proxy keeps no session state. Signing out only clears the cookie in the browser; a copy of the cookie stays valid until 8 hours after sign-in. Revoking sessions on the server would need a session store, which is not implemented. Rotating `SESSION_SECRET` invalidates every session.
+- **No "remember me":** there is no longer-lived session option.
+
+For enhanced security:
 
 - Set a strong `SESSION_SECRET` (minimum 32 bytes of cryptographically random data)
 - Do not enable "remember me" functionality — this is a secrets dashboard
 - Ensure cookies are marked `Secure` (requires HTTPS)
+
+## OpenBao Access
+
+These controls apply when you install the bundled OpenBao (`openbao.enabled=true`; it is off by default). With your own Vault or OpenBao, none of the chart's OpenBao configuration is applied.
+
+- **No default policy for people.** Users who sign in to OpenBao through Dex get only OpenBao's built-in `default` policy through the OIDC role `auth/oidc/role/secureguard`; the chart writes no policy for human users and no longer creates `secureguard-user`, which allowed reading every secret under `secret/`. You decide who gets access, see [OpenBao User Guide → Granting users access]({{< ref "../openbao-basics/#granting-users-access" >}}). The config Job verifies the role grants `default`.
+- **No default ESO access.** The chart no longer writes an ESO policy or role (`eso-read`, `eso-role`) and no longer creates the `openbao-backend` ClusterSecretStore. You create the policy and role that ESO needs, scoped to the paths you choose. Releases upgraded from earlier versions keep the objects the old chart wrote until you delete them, see [Upgrade Guides]({{< ref "../upgrade-guides/#openbao-opt-in-and-no-default-eso-store" >}}).
+- **The init Job has its own short-lived account.** The OpenBao init Job runs as `<release>-openbao-init`, not as the proxy ServiceAccount. Its ServiceAccount, Role and RoleBinding are Helm hooks that Helm deletes once the hooks succeed; if a hook fails they stay until the next upgrade replaces them. The Role allows `get` and `patch` on the unseal-keys Secret by name, and `create` on Secrets in the release namespace, which the Job needs to write that Secret on first initialisation. The API cannot limit `create` by name, so `create` is the only verb the Role holds on every Secret; it cannot read, change or delete any other Secret. The proxy keeps its own Secret access for per-cluster kubeconfig Secrets; what changes is that the Job no longer runs with the proxy's token, which can impersonate any user or group.
+- **The OpenBao admin role is bound to a dedicated account.** The `secureguard-admin` Kubernetes-auth role in OpenBao accepts only the `<release>-openbao-ops` ServiceAccount, and only with a token whose audience is `openbao`. The config Job and the optional reconcile CronJob log in with a projected token of that audience (10-minute lifetime, read from a file, never passed on a command line). The resulting OpenBao token lives 15 minutes at most and does not carry the `default` policy. The ops ServiceAccount does not mount the Kubernetes API token; only the optional unseal CronJob opts back in, and its Role allows `get` on the unseal-keys Secret by name and nothing else. Before this change the role was bound to the proxy ServiceAccount, so anything that could read the proxy's token could log in to OpenBao as admin. **What this does not stop:** someone who can already create pods with the ops ServiceAccount or call `serviceaccounts/token` for it can mint a token with audience `openbao`. With `federation.eso.enabled`, the federation broker holds `serviceaccounts/token` create cluster-wide, so it has the same reach; the proxy account had that exposure before, and narrowing it is tracked in issue #705. Installs that initialised OpenBao before this change must rebind the role once: see [Upgrade Guides]({{< ref "../upgrade-guides/#openbao-admin-role-moves-to-a-dedicated-account" >}}).
+- **OpenBao sign-in has its own Dex client.** With `openbao.oidc.enabled` (default `true`) and Dex, the chart registers a second Dex client for OpenBao, `openbao.oidc.clientId` (default `openbao`), separate from the dashboard's `auth.oidc.clientId`. The two clients have different secrets and audiences, so an ID token issued for one is not accepted by the other. The OpenBao client's secret is generated into the `<fullname>-openbao-oidc` Secret (kept on uninstall and reused on upgrade), or with `auth.existingSecret` read from the key set in `auth.existingSecretKeys.openbaoOidcClientSecret` (default `openbao-oidc-client-secret`). The chart refuses to render if `openbao.oidc.clientId` equals another Dex client id.
+- **The OpenBao CLI callback is off by default.** The chart registers only the OpenBao UI callback (from `openbaoIngress.host`, or from `gateway.hostnames.openbao` on a chart-created HTTPS Gateway) on the OpenBao Dex client and the OpenBao OIDC role. The callback of `bao login -method=oidc`, `http://localhost:8250/oidc/callback`, is not allowed, because any process on a user's machine that listens on port 8250 could receive an authorization code. To use the CLI sign-in, add it to `openbao.oidc.allowedRedirectURIs`, which accepts absolute `http` or `https` URIs without quotes, `$`, backticks or backslashes (the values are written into the config script). OpenBao rejects an OIDC role with no redirect URI, so the chart fails the render when there is none: set `openbaoIngress.host` or `openbao.oidc.allowedRedirectURIs`, or `openbao.oidc.enabled=false`.
+- **A bootstrap token is only read when you provide one.** With `openbao.init.enabled=false` (for example KMS auto-unseal), the chart no longer assumes the root token `root`. For the first bootstrap you can point `openbao.config.tokenSecret` at a Secret holding an OpenBao admin token; only the config hook Job reads it and the reconcile CronJob never gets it. Anything that can read Secrets in the release namespace can read that token: the proxy Role, the agent and federation Roles (when enabled) and the bundled ESO controller (cluster-wide unless `external-secrets.scopedRBAC=true`). The token also rewrites an existing `admin` policy and `secureguard-admin` role. Create the Secret right before the install, delete it afterwards and unset `openbao.config.tokenSecret.name`. See [Upgrade Guides]({{< ref "../upgrade-guides/#openbao-bootstrap-token-for-installs-without-the-init-job" >}}).
+- **Dev mode stays cluster-internal.** Dev-mode OpenBao (`openbao.server.dev.enabled`) is in-memory, starts unsealed, and uses a well-known root token, so it is for disposable test clusters only. The chart refuses to render it together with `openbaoIngress`, a Gateway route (`routes.openbao` with `gateway.enabled`), the sub-chart's ingress or route values, a `LoadBalancer` Service, `hostNetwork` or `openbao.extraObjects`. There is no override and the check is the same in every edition. `NodePort` is still allowed, so a dev-mode OpenBao reachable on a node port of a shared network is still your responsibility.
+- **Your changes survive the reconcile CronJob.** The optional reconcile CronJob (`openbao.config.reconcile.enabled`, off by default) only creates missing configuration and never overwrites an existing object. The post-install/upgrade hook Job still writes the chart's values on every install and upgrade, so do not rely on edits to chart-managed objects such as `auth/oidc/role/secureguard` surviving an upgrade: create your own roles and policies instead.
 
 ## RBAC Configuration
 

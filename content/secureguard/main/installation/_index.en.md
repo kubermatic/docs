@@ -2,7 +2,7 @@
 title = "Installation & Deployment"
 date = 2026-06-13T09:00:00+02:00
 weight = 3
-description = "Deploy Kubermatic SecureGuard across managed, bring-your-own-provider, and bring-your-own-ESO modes, with production hardening guidance."
+description = "Deploy Kubermatic SecureGuard across managed, bring-your-own-provider, and bring-your-own-ESO modes, with a complete production install example and hardening guidance."
 +++
 
 Kubermatic SecureGuard is designed to be highly flexible, offering several deployment modes depending on your existing infrastructure and production requirements.
@@ -10,7 +10,11 @@ Kubermatic SecureGuard is designed to be highly flexible, offering several deplo
 SecureGuard ships with **OpenBao** (Vault-compatible secret engine), **Dex** (OIDC provider), **ESO**, and **Reloader** (event-driven rotation — trigger Deployment rollouts or ESO reconciles from Secret/ConfigMap changes, cloud events, or webhooks) as optional Helm sub-charts. Each component can be toggled independently via the Helm values file (`openbao.enabled`, `dex.enabled`, `eso.enabled`, `reloader.enabled`).
 
 {{% notice note %}}
-**OpenBao is optional and opinionated.** It's bundled so teams without a vault get a complete stack out of the box, but SecureGuard is **provider-agnostic** — it manages ESO, and ESO supports many backends (AWS Secrets Manager, GCP Secret Manager, Azure Key Vault, HashiCorp Vault, and others). If you already have a secrets backend, disable OpenBao (`--set openbao.enabled=false`) and point your `SecretStore`s at your provider. Dex is similarly optional if you already run an OIDC provider.
+**OpenBao is optional and is not installed by default.** `openbao.enabled` defaults to `false`; set `openbao.enabled=true` to install the bundled OpenBao. It is a supported option for teams without a vault, but SecureGuard is **provider-agnostic** — it manages ESO, and ESO supports many backends (AWS Secrets Manager, GCP Secret Manager, Azure Key Vault, HashiCorp Vault, and others). If you already have a secrets backend, leave OpenBao off and point your `SecretStore`s at your provider. Dex is similarly optional if you already run an OIDC provider.
+{{% /notice %}}
+
+{{% notice warning %}}
+**Two settings are required for every install.** The chart fails the install unless you set an OIDC client secret (`auth.oidc.clientSecret`, or `auth.existingSecret`), and unless Dex has a way to sign users in (a connector, or the demo-only static admin). The [production install example](#production-install-example) sets both. Every shorter `helm install` command on this page leaves them out for brevity and needs them added.
 {{% /notice %}}
 
 ## Prerequisites
@@ -27,7 +31,7 @@ platform pieces below — a bare cluster is **not** enough to reach a working,
 TLS-terminated login.
 
 ### Cluster & tooling
-- A Kubernetes cluster (v1.27 or newer recommended) with **at least 3 worker nodes of 2 vCPU / 4 GiB each**. The default 3-node Raft OpenBao uses pod anti-affinity and the ACME HTTP solver needs headroom. For a single-node evaluation use the dev mode below.
+- A Kubernetes cluster (v1.27 or newer recommended) with **at least 3 worker nodes of 2 vCPU / 4 GiB each**. If you enable the bundled OpenBao, its default 3-node Raft cluster uses pod anti-affinity, and the ACME HTTP solver needs headroom. For a single-node evaluation use the dev mode below.
 - `kubectl` and `helm` v3 CLIs installed and pointed at the cluster.
 - **A registry pull secret** — create a docker-registry Secret from the
   credentials above, then reference it in your values. The chart wires no pull
@@ -70,10 +74,10 @@ TLS-terminated login.
   [Install Order (DNS & TLS)](#install-order-dns--tls) for the exact sequence.
 
 ### Storage (stateful, non-dev installs)
-- **A default `StorageClass`** (or an explicit `openbao.server.dataStorage.storageClass`).
-  Production OpenBao runs as a Raft HA cluster and each replica needs a
-  PersistentVolume; without a usable StorageClass the OpenBao pods stay
-  `Pending`.
+- **A default `StorageClass`** (or an explicit `openbao.server.dataStorage.storageClass`),
+  if you enable the bundled OpenBao. Production OpenBao runs as a Raft HA cluster
+  and each replica needs a PersistentVolume; without a usable StorageClass the
+  OpenBao pods stay `Pending`.
 - **Size the volume up front.** Some StorageClasses (notably AWS EBS `gp2`/`gp3`
   with the default provisioner settings) do **not** support online volume
   expansion, so a PVC created too small cannot be grown in place later — pick a
@@ -88,7 +92,8 @@ Beyond installing the components, the chart performs several pieces of automatio
 |---|---|---|
 | Dashboard UI + backend proxy | (always deployed) | — |
 | Dex OIDC provider | `dex.enabled` | `true` |
-| OpenBao | `openbao.enabled` | `true` |
+| Dex static admin user (demo only) | `dex.staticAdmin.enabled` | **`false`** |
+| OpenBao | `openbao.enabled` | **`false`** |
 | External Secrets Operator | `eso.enabled` | `true` |
 | Reloader (event-driven rotation) | `reloader.enabled` | `false` |
 | **SG Agent Controller** (multi-cluster ESO lifecycle, heartbeats) | `sgAgent.enabled` | **`false`** |
@@ -96,15 +101,18 @@ Beyond installing the components, the chart performs several pieces of automatio
 
 {{% notice note %}}
 The **SG Agent** and **Federation** are opt-in. Without `sgAgent.enabled=true` there are no ESODeployment reconciliation, heartbeats, or ESO auto-discovery — the related dashboard pages stay empty. See [Multi-Cluster Deployments]({{< ref "../advanced-configuration/#multi-cluster-deployments" >}}) and the [Federation guide]({{< ref "../federation/" >}}).
+
+Running more than one SG Agent replica (`sgAgent.replicaCount` above `1`) requires `sgAgent.leaderElect=true`; the install fails otherwise.
 {{% /notice %}}
 
 **Automatic wiring** (each can be disabled):
 
 - **Session secret** — `auth.sessionSecret` is auto-generated on first install and kept stable across upgrades if left empty. Set it explicitly when running multiple releases that must share sessions.
-- **OpenBao self-initialization** (`openbao.init.enabled`, default `true`) — an ordered post-install/upgrade hook Job (weight 0) runs `operator init`, unseals every Raft node, enables the Kubernetes auth method, and creates a chart admin role — then **revokes the root token** (it is never persisted). The Shamir unseal key shares are stored in the `<release>-openbao-keys` Secret. See [Self-Initialization](#openbao-self-initialization--unsealing).
-- **Kubernetes auth for ESO** (`openbao.kubernetesAuth.enabled`, default `true`) — a post-install Job (weight 5) configures the KV v2 engine, the ESO read policy, and the `eso-role` bound to the ESO ServiceAccount. Under self-init it authenticates via the chart admin role (no root token exists).
-- **Dex → OpenBao login** (`openbao.oidc.enabled`, default `true`) — a post-install Job (weight 10) configures OpenBao's OIDC auth method so users can log in to the OpenBao UI with the same Dex identity, also via the chart admin role.
-- **Default ClusterSecretStore** (`eso.vaultSecretStore.enabled`, default `true`) — when both ESO and OpenBao are enabled, the chart creates a ready-to-use `ClusterSecretStore` named `openbao-backend` pointing at the bundled OpenBao (KV v2).
+- **OIDC client secret** — **not** generated and has no default: you must set `auth.oidc.clientSecret` (or reference your own Secret with `auth.existingSecret`), otherwise the render fails with `auth.oidc.clientSecret is required (or set auth.existingSecret)`. The chart passes the same value to the Dex static client named by `auth.oidc.clientId`.
+- **OpenBao self-initialization** (only when `openbao.enabled=true`; `openbao.init.enabled`, default `true`) — an ordered post-install/upgrade hook Job (weight 0) runs `operator init`, unseals every Raft node, enables the Kubernetes auth method, and creates a chart admin role — then **revokes the root token** (it is never persisted). The Shamir unseal key shares are stored in the `<release>-openbao-keys` Secret. See [Self-Initialization](#openbao-self-initialization--unsealing).
+- **Kubernetes auth and KV v2** (`openbao.kubernetesAuth.enabled`, default `true`) — a post-install Job (weight 5) enables the Kubernetes auth method and the KV v2 engine at `secret/`. Under self-init it authenticates via the chart admin role (no root token exists). The chart writes **no** policy or role for ESO: you create those for your own `SecretStore`.
+- **Dex → OpenBao login** (`openbao.oidc.enabled`, default `true`) — the same Job configures OpenBao's OIDC auth method so users can sign in to the OpenBao UI with the same Dex identity. Sign-in uses its own Dex client, `openbao.oidc.clientId` (default `openbao`), with its own generated secret, separate from the dashboard's client. The OpenBao CLI callback `http://localhost:8250/oidc/callback` is not allowed unless you list it in `openbao.oidc.allowedRedirectURIs`. OpenBao rejects an OIDC role without a redirect URI, so the chart fails the render when there is none: set `openbaoIngress.host`, serve OpenBao through the chart's Gateway with `gateway.hostnames.openbao` (when the chart creates an HTTPS Gateway and `routes.openbao.enabled` is true), or set `openbao.oidc.allowedRedirectURIs`, or set `openbao.oidc.enabled=false`. The OIDC role (`openbao.oidc.defaultRole`, default `secureguard`) grants only OpenBao's built-in `default` policy, so a user who signs in this way can read no secrets until you grant access — see [OpenBao User Guide → Granting users access]({{< ref "../openbao-basics/#granting-users-access" >}}).
+- **No default ClusterSecretStore** — the chart does not create an `openbao-backend` store. ESO and OpenBao are independent: create your own `SecretStore` or `ClusterSecretStore` and your own OpenBao role for the ESO ServiceAccount. SecureGuard only lists stores and needs none of its own.
 - **Projected SA tokens** — `serviceAccount.tokenExpirationSeconds` (default `3600`) controls the lifetime of the proxy/agent tokens; the kubelet rotates them automatically.
 
 ---
@@ -140,33 +148,208 @@ register more than one cluster:
 --set proxy.managementClusterID=<management-cluster-id>
 ```
 
+## Production Install Example
+
+This is a complete, Ingress-and-TLS production install: two dashboard replicas, a GitHub login through Dex, the bundled 3-node Raft OpenBao, NetworkPolicies and PodDisruptionBudgets. It replaces the `values-production.yaml` file that earlier chart versions shipped (the chart now ships only `values.yaml`). Replace every `example.com` host, the e-mail address and the GitHub organization with your own.
+
+**Before you install**, you need the [prerequisites](#prerequisites): the registry pull secret, an ingress controller with the `nginx` class, cert-manager, and a default StorageClass. The values below ask the chart to create the cert-manager `ClusterIssuer` (`certManager.clusterIssuer.create`), which requires cert-manager to be installed already. Also:
+
+1. Create a GitHub OAuth app whose callback URL is `https://secureguard.example.com/dex/callback`, and store its credentials in a Secret in the release namespace. Dex reads them from the environment (`dex.envVars` below), so they never appear in your values file:
+   ```bash
+   kubectl create secret generic dex-github \
+     --namespace secureguard-system \
+     --from-literal=client-id='<github-client-id>' \
+     --from-literal=client-secret='<github-client-secret>'
+   ```
+2. Generate an OIDC client secret and keep it in your secrets manager. The chart has no default for it:
+   ```bash
+   openssl rand -hex 32
+   ```
+
+Save the following as `values-secureguard.yaml`:
+
+```yaml
+imagePullSecrets:
+  - name: secureguard-pull
+global:
+  imagePullSecrets:
+    - name: secureguard-pull
+
+replicaCount: 2
+
+certManager:
+  clusterIssuer:
+    create: true
+    name: letsencrypt-prod
+    email: platform-team@example.com
+    server: https://acme-v02.api.letsencrypt.org/directory
+    ingressClassName: nginx
+
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+  hosts:
+    - host: secureguard.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls:
+    - secretName: secureguard-tls
+      hosts:
+        - secureguard.example.com
+
+dexIngress:
+  enabled: true
+  className: nginx
+  host: secureguard.example.com
+  tls:
+    - secretName: secureguard-tls
+      hosts:
+        - secureguard.example.com
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+networkPolicy:
+  enabled: true
+
+auth:
+  oidc:
+    redirectUri: https://secureguard.example.com/api/auth/callback
+
+dex:
+  config:
+    issuer: https://secureguard.example.com/dex
+    staticClients:
+      - id: secureguard
+        name: SecureGuard
+        redirectURIs:
+          - https://secureguard.example.com/api/auth/callback
+    connectors:
+      - type: github
+        id: github
+        name: GitHub
+        config:
+          clientID: $GITHUB_CLIENT_ID
+          clientSecret: $GITHUB_CLIENT_SECRET
+          redirectURI: https://secureguard.example.com/dex/callback
+          orgs:
+            - name: your-github-org
+  envVars:
+    - name: GITHUB_CLIENT_ID
+      valueFrom:
+        secretKeyRef:
+          name: dex-github
+          key: client-id
+    - name: GITHUB_CLIENT_SECRET
+      valueFrom:
+        secretKeyRef:
+          name: dex-github
+          key: client-secret
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi
+
+openbao:
+  enabled: true
+  oidc:
+    enabled: false   # no OpenBao UI here; see the table below
+  server:
+    ha:
+      enabled: true
+      replicas: 3
+      raft:
+        enabled: true
+    dataStorage:
+      enabled: true
+      size: 20Gi
+    auditStorage:
+      enabled: true
+      size: 20Gi
+    resources:
+      requests:
+        cpu: 250m
+        memory: 256Mi
+      limits:
+        cpu: "1"
+        memory: 512Mi
+  init:
+    enabled: true
+```
+
+Install with the client secret passed on the command line, and pin the chart version:
+
+```bash
+helm install secureguard oci://quay.io/kubermatic/helm-charts/secureguard \
+  --namespace secureguard-system \
+  --version <chart-version> \
+  -f values-secureguard.yaml \
+  --set auth.oidc.clientSecret='<oidc-client-secret>'
+```
+
+Pass the same client secret on every later `helm upgrade`. To keep it out of Helm's release history instead, store it (and the session secret) in your own Secret and set `auth.existingSecret`: the Secret needs the keys `session-secret` and `oidc-client-secret` (names configurable with `auth.existingSecretKeys`), and because Dex then has no secret in its config, add a `SECUREGUARD_OIDC_CLIENT_SECRET` entry to `dex.envVars` that reads the same Secret and key. If that entry is missing, the chart fails the render and prints the snippet to add.
+
+What this example sets, and why:
+
+| Values | Effect |
+|---|---|
+| `dex.config.connectors` | The Dex login method. Without a connector (or the demo-only static admin) the install fails, see [Security Hardening]({{< ref "../security-hardening/#static-admin-user" >}}). |
+| `dex.config.staticClients[].id: secureguard` | Must equal `auth.oidc.clientId` (default `secureguard`). The chart adds the redirect URIs and the client secret to the static client whose `id` matches `auth.oidc.clientId`. With a different `clientId`, name your static client the same. If no static client matches, nothing is added and the chart raises no error, so login fails with an unregistered redirect URI. |
+| `auth.oidc.redirectUri`, `dex.config.issuer` | Public HTTPS URLs on your host. The issuer must be reachable from the browser and from inside the cluster. |
+| `openbao.enabled: true` | Installs the bundled OpenBao (off by default), as a 3-node Raft cluster that the chart initializes and unseals. |
+| `openbao.oidc.enabled: false` | Skips OpenBao sign-in through Dex, because this example does not expose the OpenBao UI. To sign in to OpenBao with Dex, enable `openbaoIngress` with a `host` instead, or list a URI in `openbao.oidc.allowedRedirectURIs`; with Dex on and neither, the render fails. |
+| `networkPolicy.enabled`, `podDisruptionBudget.enabled` | Restrict traffic and keep one replica available during node drains. |
+
+The OpenBao UI is not exposed by this example (`openbaoIngress` is off). After the install:
+
+1. Wait for the certificate (`kubectl get certificate -n secureguard-system`) and DNS, as described in [Install Order (DNS & TLS)](#install-order-dns--tls).
+2. **Back up the `<release>-openbao-keys` Secret** as described under [OpenBao Self-Initialization & Unsealing](#openbao-self-initialization--unsealing).
+3. Bind RBAC for your users: a user with no binding signs in and gets `403` everywhere, see [User Authorization]({{< ref "../advanced-configuration/#user-authorization-rbac-via-impersonation" >}}).
+4. Create your own `SecretStore` or `ClusterSecretStore` and, for the bundled OpenBao, your own OpenBao policy and Kubernetes-auth role for the ESO ServiceAccount. The chart creates none of these.
+5. Run `helm test secureguard --namespace secureguard-system`.
+
+---
+
 ## Deployment Modes
 
 SecureGuard's Helm chart bundles all necessary Custom Resource Definitions (CRDs) and sub-chart dependencies (OpenBao, Dex, ESO, Reloader).
 
 ### 1. Managed (Default)
-In this mode, all components are installed automatically by the SecureGuard Helm chart. This is recommended for clusters that do not already have an established secret manager.
+In this mode, the chart installs Dex and ESO, and the bundled OpenBao when you set `openbao.enabled=true`. This is recommended for clusters that do not already have an established secret manager. The example below is a **demo** install: it uses the static Dex admin, which is for demos and local development only. For a production install use the [production example](#production-install-example).
 
 ```bash
 helm install secureguard oci://quay.io/kubermatic/helm-charts/secureguard \
   --namespace secureguard-system \
-  --create-namespace
+  --create-namespace \
+  --set openbao.enabled=true \
+  --set openbao.oidc.enabled=false \
+  --set dex.staticAdmin.enabled=true \
+  --set auth.oidc.clientSecret="$(openssl rand -hex 32)"
 ```
+
+With OpenBao and Dex on, the chart needs a redirect URI for OpenBao's OIDC role: set `openbaoIngress.host`, or `gateway.hostnames.openbao` on a chart-created HTTPS Gateway with `routes.openbao.enabled` (the UI callback is derived from either), or list a URI in `openbao.oidc.allowedRedirectURIs`. This command sets `openbao.oidc.enabled=false` instead, because no OpenBao UI is exposed. With none of the three, the render fails and names them.
 
 Omitting `--version` installs the latest published chart. Pin it explicitly for
 production and repeatable installs — add `--version <chart-version>` and see the
 [Upgrade Guides]({{< ref "../upgrade-guides/" >}}) before moving between versions.
 
-- **Dex** provides OIDC authentication.
-- **OpenBao** provides a Vault-compatible secret backend. By default it deploys as a **3-node integrated-Raft HA cluster that is automatically initialized and unsealed** — no manual `operator init`/unseal step is required (see [Self-Initialization](#openbao-self-initialization--unsealing)).
-- **ESO** manages external secrets, connected to OpenBao via Kubernetes auth.
-- **OpenBao UI** will be available by default at `:30820/ui` (NodePort) or via Ingress.
+- **Dex** provides OIDC authentication. It needs a login method (`dex.config.connectors`, or `dex.staticAdmin.enabled=true` for a demo); otherwise the install fails.
+- **OpenBao** (with `openbao.enabled=true`) provides a Vault-compatible secret backend. It deploys as a **3-node integrated-Raft HA cluster that is automatically initialized and unsealed** — no manual `operator init`/unseal step is required (see [Self-Initialization](#openbao-self-initialization--unsealing)).
+- **ESO** manages external secrets. The chart does not connect it to OpenBao: create your own `SecretStore` and your own OpenBao Kubernetes-auth role and policy for the ESO ServiceAccount.
+- **OpenBao UI** is available at `:30820/ui` (NodePort) or via Ingress, when OpenBao is enabled.
 
 ### 2. Bring Your Own Provider (External Vault, AWS, GCP, Azure, …)
 
 You don't have to use the bundled OpenBao. SecureGuard manages ESO, and ESO can
 talk to any of its [supported providers](https://external-secrets.io/latest/introduction/stability-support/).
-Disable the bundled OpenBao and point your `SecretStore`/`ClusterSecretStore`
+Leave the bundled OpenBao off (the default) and point your `SecretStore`/`ClusterSecretStore`
 resources at your own backend.
 
 **Example — an existing HashiCorp Vault or OpenBao cluster:**
@@ -175,7 +358,6 @@ resources at your own backend.
 helm install secureguard oci://quay.io/kubermatic/helm-charts/secureguard \
   --namespace secureguard-system \
   --create-namespace \
-  --set openbao.enabled=false \
   --set openbao.externalUrl=https://my-vault.company.internal:8200
 ```
 
@@ -184,8 +366,7 @@ helm install secureguard oci://quay.io/kubermatic/helm-charts/secureguard \
 ```bash
 helm install secureguard oci://quay.io/kubermatic/helm-charts/secureguard \
   --namespace secureguard-system \
-  --create-namespace \
-  --set openbao.enabled=false
+  --create-namespace
 ```
 
 *Note: With any external provider you configure the `SecretStore` resources to
@@ -200,18 +381,14 @@ If your target clusters already have the External Secrets Operator installed and
 helm install secureguard oci://quay.io/kubermatic/helm-charts/secureguard \
   --namespace secureguard-system \
   --create-namespace \
-  --set eso.enabled=false \
-  --set 'openbao.kubernetesAuth.serviceAccounts[0]=external-secrets' \
-  --set 'openbao.kubernetesAuth.namespaces[0]=external-secrets'
+  --set eso.enabled=false
 ```
 
-With `eso.enabled=false` the chart can no longer derive the ESO ServiceAccount for
-OpenBao's Kubernetes auth, so `openbao.kubernetesAuth.serviceAccounts` (and
-`namespaces`) **must** be set to your external ESO's ServiceAccount — the install
-fails with a template error otherwise. Adjust the values above to where your ESO
-runs (a Helm-installed ESO defaults to ServiceAccount `external-secrets` in
-namespace `external-secrets`). If you don't want OpenBao auth wiring at all, set
-`openbao.kubernetesAuth.enabled=false` instead.
+The chart does not wire ESO to OpenBao in any mode, so an external ESO needs no
+OpenBao-side values from the chart: create the `SecretStore` and the OpenBao role
+for its ServiceAccount yourself. The values `openbao.kubernetesAuth.serviceAccounts`
+and `namespaces` that earlier chart versions used for this were removed, and the
+install fails if you still set them (see [Upgrade Guides]({{< ref "../upgrade-guides/#openbao-opt-in-and-no-default-eso-store" >}})).
 
 *Note: This only disables the ESO sub-chart. Dex and OpenBao still deploy according to their own toggles (`dex.enabled`, `openbao.enabled`) — combine flags as needed for your environment. The [SG Agent]({{< ref "../architecture/" >}}) also auto-discovers externally installed ESO instances on managed clusters and surfaces them read-only in the dashboard.*
 
@@ -245,8 +422,7 @@ TLS enabled:
    your users or OIDC groups before first login — see
    [User Authorization]({{< ref "../advanced-configuration/#user-authorization-rbac-via-impersonation" >}}).
 6. **Verify the install.** The chart ships an end-to-end check covering the
-   CRDs, OpenBao unsealing, Dex discovery, and the `openbao-backend`
-   ClusterSecretStore:
+   CRDs, Dex discovery, and (when `openbao.enabled=true`) OpenBao unsealing:
    ```bash
    helm test secureguard --namespace secureguard-system
    ```
@@ -263,17 +439,21 @@ to restart the proxy after `secureguard-tls` goes `Ready`.
 
 ## Dev Mode for Testing
 
-By default OpenBao runs as a 3-node Raft HA cluster that the chart initializes and unseals for you. For local development or testing you usually don't want three replicas or persistent state — enable `dev` mode instead, where OpenBao runs as a single in-memory node that is automatically unsealed but loses all data on restart:
+When you enable the bundled OpenBao (`openbao.enabled=true`) it runs as a 3-node Raft HA cluster that the chart initializes and unseals for you. For local development or testing you usually don't want three replicas or persistent state — enable `dev` mode instead, where OpenBao runs as a single in-memory node that is automatically unsealed but loses all data on restart:
 
 ```bash
 helm install secureguard oci://quay.io/kubermatic/helm-charts/secureguard \
   --namespace secureguard-system \
   --create-namespace \
-  --set openbao.server.dev.enabled=true
+  --set openbao.enabled=true \
+  --set openbao.server.dev.enabled=true \
+  --set openbao.oidc.enabled=false \
+  --set dex.staticAdmin.enabled=true \
+  --set auth.oidc.clientSecret="$(openssl rand -hex 32)"
 ```
 
 {{% notice warning %}}
-Dev mode is intended only for local testing. Secrets are stored in-memory and will be lost when the pod restarts. Do not use dev mode in production.
+Dev mode is intended only for disposable test clusters. Secrets are stored in-memory and will be lost when the pod restarts. Dev-mode OpenBao starts unsealed with a well-known root token, so it must stay cluster-internal: the chart **refuses to render** `openbao.server.dev.enabled` together with `openbaoIngress.enabled`, `routes.openbao.enabled` (with `gateway.enabled`), the sub-chart's `openbao.server.ingress`, `route`, `gateway.httpRoute` or `gateway.tlsRoute`, a `LoadBalancer` Service (`openbao.ui.serviceType` or `openbao.server.service.type`), `openbao.server.hostNetwork`, or `openbao.extraObjects`. There is no override. `NodePort` is still allowed for local kind clusters. Do not use dev mode in production.
 {{% /notice %}}
 
 ### Local kind / NodePort access (no Ingress)
@@ -295,7 +475,10 @@ helm install secureguard oci://quay.io/kubermatic/helm-charts/secureguard \
   --set dex.config.issuer=http://${NODE_IP}:30556/dex \
   --set auth.oidc.redirectUri=http://localhost:30080/api/auth/callback \
   --set auth.oidc.clientSecret=$(openssl rand -hex 16) \
+  --set dex.staticAdmin.enabled=true \
+  --set openbao.enabled=true \
   --set openbao.server.dev.enabled=true \
+  --set openbao.oidc.enabled=false \
   --set openbao.server.ha.enabled=false \
   --set openbao.server.standalone.enabled=true \
   --set openbao.server.dataStorage.enabled=false \
@@ -317,9 +500,13 @@ If you want persistent storage but only a single node (e.g. a small staging clus
 helm install secureguard oci://quay.io/kubermatic/helm-charts/secureguard \
   --namespace secureguard-system \
   --create-namespace \
+  --set openbao.enabled=true \
+  --set openbao.oidc.enabled=false \
   --set openbao.server.standalone.enabled=true \
   --set openbao.server.ha.enabled=false
 ```
+
+(Add the client secret and a Dex login method from the [production example](#production-install-example) to this command as well.)
 
 {{% notice tip %}}
 **Node sizing.** Even the default (non-dev) install schedules a fair number of
@@ -343,7 +530,7 @@ Four things outlive the release and must be removed by hand if you are decommiss
 
 - **OpenBao data PVCs** — one per Raft replica. StatefulSet volume claims are never garbage-collected by Helm. Removing them destroys your secrets.
 - **`<release>-openbao-keys`** — written by the init Job, so it is not part of the release. Keep it if you intend to reinstall against the same PVCs.
-- **`<release>-dex-admin`** — carries `helm.sh/resource-policy: keep`.
+- **`<release>-dex-admin`** — only exists if you enabled the demo static admin; carries `helm.sh/resource-policy: keep`.
 - **SecureGuard CRDs** — installed by a pre-install hook Job rather than from `crds/`, so Helm does not track them: `esodeployments.deploy.secureguard.io`, `esoversions.deploy.secureguard.io`, `sgagents.agent.secureguard.io`, `federationservers.federation.secureguard.io`, `federationauthorizations.federation.secureguard.io`. Removing a CRD also removes every custom resource of that kind.
 
 {{% notice warning %}}
@@ -358,10 +545,11 @@ When moving to production, several configurations MUST be applied to ensure a se
 
 ### High Availability (HA)
 
-High Availability with Raft integrated storage is the **chart default**: OpenBao runs as a 3-node cluster, each replica keeping its own copy of the data (no external Consul/etcd needed). Use an odd replica count (3 or 5) so leader elections always have a quorum, and size the data storage for your secret volume.
+High Availability with Raft integrated storage is the **chart default** for the bundled OpenBao (once you set `openbao.enabled=true`): OpenBao runs as a 3-node cluster, each replica keeping its own copy of the data (no external Consul/etcd needed). Use an odd replica count (3 or 5) so leader elections always have a quorum, and size the data storage for your secret volume.
 
 ```yaml
 openbao:
+  enabled: true
   server:
     ha:
       enabled: true
@@ -417,6 +605,7 @@ For the strongest posture — survives restarts with no unseal key shares stored
 
 ```yaml
 openbao:
+  enabled: true
   server:
     ha:
       enabled: true
@@ -463,7 +652,7 @@ ingress:
 ```
 
 {{% notice tip %}}
-The chart ships a `values-production.yaml` with a production-oriented starting point: 2 replicas, ingress + TLS enabled, NetworkPolicies and PodDisruptionBudgets on, OpenBao with persistent data/audit storage, and required-secret placeholders (`auth.sessionSecret`, `auth.oidc.clientSecret`). Use it as the base for your own values file.
+The chart no longer ships a `values-production.yaml`. Use the [production install example](#production-install-example) above as the base for your own values file.
 {{% /notice %}}
 
 ### Tenant Isolation
