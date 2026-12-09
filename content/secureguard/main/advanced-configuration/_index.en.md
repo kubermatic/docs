@@ -256,7 +256,67 @@ Behaviour in the dashboard:
   are rejected by the route allowlist. Curate the catalog with `kubectl apply`
   or via the SG Agent, which holds manage permissions on `esoversions`.
 
-A starter catalog covering `v2.0.0`–`v2.6.0` ships with the SecureGuard release manifests — apply one `ESOVersion` CR per release you want to offer, following the example above. If the catalog is empty or unreachable, the form falls back to the version already set on the resource (so editing existing deployments still works).
+If the catalog is empty, the dashboard shows a message that links to this
+section. If the catalog is empty or unreachable, the form falls back to the
+version already set on the resource, so existing deployments can still be edited.
+
+#### Starter Catalog Installed by Helm
+
+In the Enterprise and Enterprise Advanced editions, the Helm chart installs a
+starter catalog for you. When both `sgAgent.enabled` and `esoCatalog.enabled`
+(default `true`) are set, a `post-install,post-upgrade` hook Job applies the
+catalog's `ESOVersion` resources, so the version picker on **Create
+ESODeployment** is populated as soon as the install finishes. You no longer need
+to apply `k8s/samples/eso-deployments/esoversions.yaml` by hand. The Community
+edition renders no catalog Job.
+
+The catalog contains recent ESO 2.x releases. The set follows the chart version:
+a weekly job regenerates it, and a `helm upgrade` to a newer chart brings the
+new set to your cluster.
+
+How the Job treats `ESOVersion` resources:
+
+- It applies each catalog entry with server-side apply and labels it
+  `app.kubernetes.io/managed-by=secureguard-eso-catalog`.
+- It never modifies or deletes an `ESOVersion` without that label. If one of your
+  own CRs has the same name as a catalog entry, the Job skips that entry, logs
+  it, and leaves your CR unchanged.
+- After applying, it deletes labelled `ESOVersion`s that are no longer in the
+  catalog, so retired versions drop out on `helm upgrade`. Your own CRs are never
+  pruned.
+
+To offer a release that the starter catalog does not contain, apply your own
+`ESOVersion` CR as in the example above, without the label.
+
+The Job re-applies every catalog entry on each install and upgrade. Manual edits
+to a labelled entry, such as setting `deprecated: true`, are reverted on the next
+`helm upgrade`. The advice above to retire a release with `deprecated: true`
+applies only to your own (unlabelled) CRs.
+
+If more than one `ESOVersion` is flagged `latest: true`, each is shown as
+`(latest)` and one of them becomes the default. Keep at most one
+`latest: true` among your own CRs.
+
+{{% notice warning %}}
+**A failed catalog Job fails the release.** The Job retries twice within a
+5-minute deadline. If it still fails, `helm install` or `helm upgrade` fails.
+Read its log, which is kept for 24 hours:
+
+```bash
+kubectl -n <release-namespace> logs job/<release-fullname>-eso-catalog
+```
+
+The Job and its failed pods stay behind, and catalog entries applied before the
+failure remain. To install without the starter catalog, set
+`esoCatalog.enabled=false` and curate `ESOVersion` resources yourself.
+{{% /notice %}}
+
+Setting `esoCatalog.enabled=false` on an existing install leaves the entries
+already applied in place; they are no longer updated or pruned. To remove them:
+
+```bash
+kubectl delete esoversion -l app.kubernetes.io/managed-by=secureguard-eso-catalog
+```
 
 ### Manual Multi-Cluster Setup
 

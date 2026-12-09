@@ -104,10 +104,28 @@ If a new version of SecureGuard bumps the ESO version and introduces new CRD fie
    ```bash
    kubectl apply -f https://raw.githubusercontent.com/external-secrets/external-secrets/v<NEW_VERSION>/deploy/crds/bundle.yaml
    ```
-3. Make the new release selectable in the dashboard by adding it to the **ESO
-   Version Catalog**: apply a new `ESOVersion` CR (and move the `latest: true`
-   flag onto it). See [Advanced Configuration → ESO Version Catalog]({{< ref "../advanced-configuration/#eso-version-catalog-esoversion-crd" >}}).
+3. Make the new release selectable in the dashboard. With the starter catalog
+   enabled (Enterprise and Enterprise Advanced editions, `esoCatalog.enabled`, the
+   default), `helm upgrade` refreshes the catalog and removes versions the new
+   chart no longer ships. If you need a release the catalog does not contain, or
+   you set `esoCatalog.enabled=false`, apply your own `ESOVersion` CR (and move the
+   `latest: true` flag onto it). See [Advanced Configuration → ESO Version Catalog]({{< ref "../advanced-configuration/#eso-version-catalog-esoversion-crd" >}}).
    Only ESO `v2.0.0` and newer are supported.
+
+   If you applied `k8s/samples/eso-deployments/esoversions.yaml` by hand before
+   the chart shipped the starter catalog, those objects have no catalog label:
+   the Job skips them and never updates or prunes them. To hand them over to the
+   chart, label only the entries whose names match catalog entries, then run
+   `helm upgrade`:
+
+   ```bash
+   kubectl label esoversion <name> app.kubernetes.io/managed-by=secureguard-eso-catalog
+   ```
+
+   {{% notice warning %}}
+   A labelled `ESOVersion` that is not in the catalog is deleted on the next
+   upgrade. Never label your own custom CRs.
+   {{% /notice %}}
 
 ### Upgrading the SecureGuard UI and Proxy
 
