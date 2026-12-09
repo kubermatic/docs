@@ -2,6 +2,13 @@
 # To change team associations, update the GitHub teams via https://github.com/kubermatic/access.
 
 aliases:
+  dev-secureguard:
+    - ahmad294
+    - mfahlandt
+    - ronissac88
+    - scheeles
+    - shinushaju
+    - yazan-albarghouthi
   pso:
     - akash-gautam
     - archups
