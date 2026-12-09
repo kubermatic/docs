@@ -21,6 +21,8 @@ by invitation. Please [contact sales](mailto:sales@kubermatic.com) to receive yo
 registry credentials before you start.
 {{% /notice %}}
 
+Each release also publishes SBOMs for its images and the chart. See [Security Hardening → Software Bill of Materials]({{< ref "../security-hardening/#software-bill-of-materials-sboms" >}}).
+
 A local `kubectl` + `helm` v3 CLI and a Kubernetes cluster (v1.27 or newer
 recommended) are the minimum. For any non-local install you also need the
 platform pieces below — a bare cluster is **not** enough to reach a working,
