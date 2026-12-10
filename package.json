@@ -1,6 +1,6 @@
 {
   "name": "kubermatic-docs",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Kubermatic Docs",
   "repository": {
     "type": "git",
@@ -13,6 +13,6 @@
   },
   "homepage": "https://github.com/kubermatic/docs#readme",
   "dependencies": {
-    "atomic-algolia": "^0.3.19"
+    "@algolia/client-search": "^5.0.0"
   }
 }
