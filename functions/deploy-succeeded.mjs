@@ -9,7 +9,7 @@ function required(name) {
   return value
 }
 
-export async function synchronize(client, indexName, records) {
+async function synchronize(client, indexName, records) {
   if (!Array.isArray(records) || records.length === 0) {
     throw new Error('Refusing to publish an empty or invalid search index')
   }
@@ -62,8 +62,8 @@ export async function synchronize(client, indexName, records) {
 }
 
 export const handler = async () => {
-  if (!process.env.ALGOLIA_APP_ID && !process.env.ALGOLIA_ADMIN_KEY) {
-    console.log('Algolia indexing disabled: credentials not configured')
+  if (!process.env.ALGOLIA_APP_ID || !process.env.ALGOLIA_ADMIN_KEY) {
+    console.log('Skipping Algolia index upload for this deploy context: credentials not configured')
     return { statusCode: 204, body: '' }
   }
 
