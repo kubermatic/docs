@@ -44,6 +44,7 @@ permissions:
   services that aren't allowed in this kind of workspace (see below).
 - **Status**: show the raw `status` of the object as JSON.
 - **Secret: \<name\>**, **ConfigMap: \<name\>**, ...: open a related resource.
+- **Extensions**: added by the service, see [Third-party extensions](#third-party-extensions).
 - **Delete**: delete the object.
 
 #### Creating and editing objects
@@ -71,6 +72,35 @@ changes as a merge patch.
 A provider can limit a service to organisations or to projects. Where the service isn't allowed,
 the object list shows a notice saying so, and you can view and delete existing objects but not
 create or edit them. The service also doesn't appear in the catalogue or in **Add Services** there.
+
+#### Third-party extensions
+
+A service can add its own buttons to the header of its object list and its own entries to an
+object's context menu. These extensions come from the service provider, not from KDP:
+
+- An entry with an arrow icon opens the extension page in a new browser tab.
+- Other entries embed the provider's page inside the dashboard. Above it, a band marked
+  **Third-party extension** names the extension, the service that provides it and the origin the
+  page is served from. The content below the band does not come from KDP.
+
+An embedded page can always read the objects of its service that you can read. If it wants to
+create, change or delete objects, the dashboard asks you first. The dialog lists each kind of object
+with the actions the extension asks for (`create`, `patch`, `delete`). Choose:
+
+- **Keep read-only**: allow no changes. Closing the dialog the first time has the same effect.
+- **Allow selected**: allow only the kinds and actions you ticked.
+- **Allow all**: allow everything the extension asks for.
+
+The page loads after you have decided. Whatever you allow, the extension can only act on that
+service's objects in the current workspace, and never with more rights than you have yourself.
+
+Your decision is stored in this browser, so another browser asks again. To change it, click
+**Change access** in the band. You are also asked again when the extension moves to another origin
+or asks for different access.
+
+If you provide a service and want to add extensions, see
+[UI Extensions]({{< ref "/developer-platform/v1.3/guides/service-providers/ui-extensions" >}}) and the
+[UI Extensions reference]({{< ref "/developer-platform/v1.3/references/ui-extensions" >}}).
 
 #### ConfigMaps and Secrets
 
@@ -193,8 +223,11 @@ Suppose the imaginary database service above didn't put the `connectionDetails` 
 instead used a Secret. This would mean there 1 related resource and the service documents that it's
 called `connection-details`.
 
-For every related resource, there will be an annotation on the original object, named
-`related-resources.kdp.k8c.io/<name>`, the value being a JSON document of this structure:
+For every related object that the service creates, there will be an annotation on the original
+object, named `related-resources.syncagent.kcp.io/<identifier>.<n>`. `<identifier>` is the name of
+the related resource, and `<n>` counts the related objects of that resource, starting at `0`. These
+annotations are only set for related resources that originate on the service side, not for ones you
+provide yourself. The value is a JSON document of this structure:
 
 ```json
 {
@@ -214,7 +247,7 @@ metadata:
   name: prod1
   namespace: example-app
   annotations:
-    related-resources.kdp.k8c.io/connection-details: '{"name":"prod1-credentials","namespace":"example-app","apiVersion":"v1","kind":"Secret"}'
+    related-resources.syncagent.kcp.io/connection-details.0: '{"name":"prod1-credentials","namespace":"example-app","apiVersion":"v1","kind":"Secret"}'
   uid: 1234-5678
   resourceVersion: 1
 spec:

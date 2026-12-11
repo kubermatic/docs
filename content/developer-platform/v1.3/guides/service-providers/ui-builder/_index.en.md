@@ -94,4 +94,5 @@ schema-rendered form. The same backend powers
 
 - [Publishing Resources]({{< ref "/developer-platform/v1.3/guides/service-providers/publish-resources" >}}): where the `Service` is defined.
 - [Blueprints]({{< ref "/developer-platform/v1.3/guides/service-providers/blueprints" >}}): composing services, including AI-assisted authoring.
+- [UI Extensions]({{< ref "/developer-platform/v1.3/guides/service-providers/ui-extensions" >}}): adding buttons and menu entries that open or embed a page you host, for what the dashboard cannot show from your resources.
 - [Consuming Services]({{< ref "/developer-platform/v1.3/guides/platform-users/consuming-services" >}}): the platform-user side.

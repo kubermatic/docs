@@ -21,7 +21,10 @@ The dashboard logs users in with OIDC:
 | `dashboard.config.authentication.oidc.additionalScopes` | Scopes to request on top of `openid`, `email`, `profile` and `groups`. Default: none. |
 
 Only set `additionalScopes` to `['federated:id']`, and only when your identity provider is Dex.
-That scope tells the dashboard which Dex connector a user logged in through.
+That scope tells the dashboard which Dex connector a user logged in through. It is also required
+for the `{{connector}}` placeholder in
+[UI extensions]({{< ref "/developer-platform/v1.3/references/ui-extensions#url-placeholders" >}}):
+without it, the dashboard hides every extension entry whose URL uses `{{connector}}`.
 
 {{% notice warning %}}
 Don't set `additionalScopes` for other identity providers. Keycloak, Okta and Entra ID reject a
@@ -86,6 +89,14 @@ Use either an Ingress or a Gateway API `HTTPRoute`:
 - **Ingress:** `dashboard.ingress.create: true`, with `host`, `class` and, for TLS through
   cert-manager, `certIssuer`. Extra `annotations` are merged with the chart's own.
 - **HTTPRoute:** `dashboard.httpRoute.create: true`, with `host` and the `parentRef` of your Gateway.
+
+Services can show
+[embedded extensions]({{< ref "/developer-platform/v1.3/guides/service-providers/ui-extensions/building-embedded-extensions" >}})
+in an iframe inside the dashboard. These must be served from a different origin than the
+dashboard, so don't host extensions under the dashboard's host name. The dashboard does not set a
+`frame-src` Content Security Policy, so you don't need to configure anything to allow them. If
+you add such a policy yourself, for example through Ingress annotations, it must allow the origins
+of these extensions.
 
 ## Scaling and resources
 

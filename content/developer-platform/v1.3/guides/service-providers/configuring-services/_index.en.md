@@ -144,4 +144,5 @@ object is edited, a stored value the source no longer offers is still shown, mar
 
 - [Publishing Resources]({{< ref "/developer-platform/v1.3/guides/service-providers/publish-resources" >}})
 - [UI Builder]({{< ref "/developer-platform/v1.3/guides/service-providers/ui-builder" >}})
+- [UI Extensions]({{< ref "/developer-platform/v1.3/guides/service-providers/ui-extensions" >}})
 - [Consuming Services]({{< ref "/developer-platform/v1.3/guides/platform-users/consuming-services" >}})
