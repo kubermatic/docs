@@ -1215,7 +1215,7 @@
             "message": "There is no Prometheus in cluster {{ $labels.name }}.",
             "runbook_url": "https://docs.kubermatic.com/kubermatic/latest/cheat-sheets/alerting-runbook/#alert-userclusterprometheusdisappeared"
           },
-          "expr": "(\n  (label_replace(kube_statefulset_replicas{statefulset=\"prometheus\", namespace=~\"cluster-.*\"}, \"name\", \"$1\", \"namespace\", \"cluster-(.+)\") > 0) * on (name) group_left\n  label_replace(up{job=\"clusters\"}, \"name\", \"$1\", \"namespace\", \"cluster-(.+)\")\n  or\n  (label_replace(kube_statefulset_replicas{statefulset=\"prometheus\", namespace=~\"cluster-.*\"}, \"name\", \"$1\", \"namespace\", \"cluster-(.+)\") > 0)\n) == 0\n",
+          "expr": "(\n  (label_replace(kube_statefulset_replicas{statefulset=\"prometheus\", namespace=~\"cluster-.*\"}, \"name\", \"$1\", \"namespace\", \"cluster-(.+)\") > 0) * on (name) group_left\n  max by (name) (label_replace(up{job=\"clusters\"}, \"name\", \"$1\", \"namespace\", \"cluster-(.+)\"))\n  or\n  (label_replace(kube_statefulset_replicas{statefulset=\"prometheus\", namespace=~\"cluster-.*\"}, \"name\", \"$1\", \"namespace\", \"cluster-(.+)\") > 0)\n) == 0\n",
           "for": "15m",
           "labels": {
             "severity": "critical",
