@@ -79,7 +79,7 @@ The next release takes over most of this work.
 | --- | --- |
 | **The StorageClass `longhorn`** on the KubeV cluster | The VMs' disks are created on it, whatever `storage` says. Without it, the VMs never start. |
 | **Room for three VMs** | 4 vCPUs, 8 GiB of memory and a 20 GiB disk each, unless you set `cluster.vms`. |
-| **SSH to the first control plane host** | The installer reaches the VMs through `controlPlane.hosts[0]`, with that host's `sshUsername` and `sshPrivateKeyFile`. It must be a key file: an SSH agent isn't used. |
+| **SSH to the first control plane host** | The installer reaches the VMs through `controlPlane.hosts[0]`, with that host's `sshUsername` and `sshPrivateKeyFile`. It must be an unencrypted key file: an SSH agent isn't used. |
 | **A route from the installer machine to the VMs** | The installer connects to kcp in the VMs at the first VM's pod-network address, without a tunnel. Run it from a machine that reaches the cluster's pod network, such as one of its nodes. |
 | **Internet access** | From the installer machine, for the Dex, kcp, cert-manager, local-path-provisioner and KDP charts. From the KubeV cluster, for the VMs' Ubuntu cloud image. From the VMs, for operating system packages and container images. |
 | **Registry credentials** | `KUBEV_USERNAME` and `KUBEV_PASSWORD` for the KDP charts, on every run. |
