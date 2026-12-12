@@ -116,7 +116,7 @@ spec:
 | `spec.gateway`       | IP address used as the gateway for this subnet. Must be inside `cidrBlock`.           |
 | `spec.gatewayType`   | `centralized` or `distributed`. `distributed` allows egress from local node gateways. |
 | `spec.excludeIPs`    | IPs or IP ranges excluded from dynamic allocation.                                    |
-| `spec.protocol`      | Can be `IPv4`, `IPv6`, or `Dual`.                                                     |
+| `spec.protocol`      | Can be `IPv4`, `IPv6`, or `Dual`. See [Dual-stack subnets](#dual-stack-subnets).      |
 | `spec.natOutgoing`   | If true, VMs on this subnet will have outbound NAT enabled.                           |
 | `spec.private`       | If true, traffic from outside this subnet is denied.                                  |
 | `spec.enableDHCP`    | Enables DHCP services in the subnet.                                                  |
@@ -130,6 +130,29 @@ and its `realName`: the name of the Kube-OVN subnet behind it, `<namespace>-<nam
 Subnets on a physical VLAN, outside the overlay, are `UnderlaySubnet` objects. NAT gateways and elastic IPs, for
 traffic between a VPC and the outside, are `NATGateway` and `ElasticIP` objects. All of them are described in the
 [CRD reference]({{< ref "../../../../references/crds" >}}).
+
+## Dual-stack subnets
+
+A dual-stack subnet gives its workloads an IPv4 and an IPv6 address. Set `protocol: Dual` and write `cidrBlock` and `gateway` as comma-separated pairs, as Kube-OVN does:
+
+```yaml
+apiVersion: virtualization.k8c.io/v1alpha1
+kind: Subnet
+metadata:
+  name: tenant-a-workloads
+  namespace: team-a
+spec:
+  vpcRef: custom-vpc
+  protocol: Dual
+  cidrBlock: 10.53.0.0/24,fd00:53:10::/64
+  gateway: 10.53.0.1,fd00:53:10::1
+```
+
+- `cidrBlock` holds exactly one IPv4 and one IPv6 CIDR, both in canonical form: no host bits set, IPv6 lowercase and compressed.
+- `gateway`, if set, has one entry per CIDR **in the same order**.
+- A subnet that breaks these rules goes to phase `Failed` and gets a warning event with the reason.
+
+`UnderlaySubnet` takes the same format. The dashboard's subnet form also accepts the pairs. To route a dual-stack subnet out of its VPC, see [Dual-Stack on the AZ Edge Router](../az-edge-router/dual-stack/).
 
 ## Existing Kube-OVN networks
 

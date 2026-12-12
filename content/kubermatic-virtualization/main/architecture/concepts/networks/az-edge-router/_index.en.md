@@ -198,6 +198,7 @@ shows a complete configuration.
 | run per-tenant VLANs with plain BGP | [`bgp-per-vrf` mode](bgp-per-vrf/) |
 | provision the external VLAN for a VPC | [`UnderlaySubnet`](../vpc-subnets/underlay-subnet/) |
 | run EVPN with one shared uplink | [EVPN mode](evpn/) |
+| serve IPv4 and IPv6 | [Dual-stack](dual-stack/) |
 | span more than one region | [Multi-region](multi-region/) |
 | advertise service virtual IPs (MetalLB, anycast) | [Virtual-IP plane](virtual-ip-plane/) |
 | control egress and source addresses | [Egress control](egress-control/) |

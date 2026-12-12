@@ -38,6 +38,8 @@ and a SNAT-only peer on the same VLAN. See [`bgp-per-vrf` mode](../bgp-per-vrf/)
 
 ## Which source address egress uses
 
+For the IPv6 equivalents of these settings, see [Dual-stack](../dual-stack/#ipv6-egress-source-addresses).
+
 Outbound traffic is normally masqueraded to the router replica's own address. Two optional
 overrides narrow that, both set per VPC in `spec.vpcs.list[]`:
 
