@@ -90,7 +90,7 @@ Test the restore procedure regularly on a scratch cluster — a backup that has 
 When Helm updates the OpenBao StatefulSet image version, Kubernetes will perform a rolling restart of the OpenBao pods.
 
 *   **HA Clusters (Raft)**: The rolling restart must be monitored carefully. When a pod restarts, it will trigger leader election. Ensure that the cluster remains quorate during the roll.
-*   **Shamir self-init (default)**: A restarted pod comes back **sealed**. The self-initialization hook Job re-runs on every `helm upgrade` and re-unseals every node automatically, so a normal upgrade recovers on its own. Between upgrades, a crashed or rescheduled pod stays sealed until the next upgrade — enable `openbao.init.unsealCronJob.enabled=true` for automatic periodic re-unseal, or switch to KMS auto-unseal for full restart resilience.
+*   **Shamir self-init (default)**: A restarted pod comes back **sealed**. The self-initialization hook Job re-runs on every `helm upgrade` and re-unseals every node automatically, so a normal upgrade recovers on its own. Between upgrades, the unseal CronJob (`openbao.init.unsealCronJob.enabled`, on by default) re-unseals a crashed or rescheduled pod within one schedule interval (5 minutes by default). With the CronJob turned off, the pod stays sealed until the next upgrade. KMS auto-unseal needs neither.
 *   **KMS Auto-Unseal**: If you have configured KMS auto-unseal (`openbao.init.enabled=false` + a `seal` stanza), the pods will automatically unseal and rejoin the cluster upon starting — no operator intervention needed.
 *   **Fully manual unseal**: If you run without self-init or KMS, you must manually execute the `bao operator unseal` commands on each newly started pod *before* the StatefulSet controller proceeds to the next one.
 
@@ -190,6 +190,7 @@ Quick checklist for an existing release:
 6. Decide who gets access in OpenBao, and whether you want the reconcile CronJob.
 7. Rename any reference to the Gateway listener `https` and create or issue the per-host certificate Secrets, if you use a chart-created Gateway with HTTPS.
 8. Move `eso.installCRDs` to `external-secrets.installCRDs`, and plan the manual ESO CRD cleanup if you ever uninstall.
+9. Run `helm upgrade` with `--timeout 10m` or more, and set `openbao.init.unsealCronJob.enabled=false` if you use KMS auto-unseal.
 
 #### OIDC client secret is required
 
@@ -299,6 +300,19 @@ Quick checklist for an existing release:
 - **Values:** `eso.installCRDs` is removed and a leftover value **fails the render** with a message naming `external-secrets.installCRDs`. Set `external-secrets.installCRDs` instead. `eso.enabled` stays: it is the switch for the bundled ESO. Every other value of the ESO sub-chart goes under `external-secrets.*` (for example `external-secrets.resources`), not under `eso.*`.
 - **Resources:** the three bundled ESO Deployments (controller, webhook, cert controller) now request `10m` CPU and `32Mi` memory, with no limits. Override them under `external-secrets.resources`, `external-secrets.webhook.resources` and `external-secrets.certController.resources`.
 - **Existing releases:** the annotation is added to the CRDs on the next `helm upgrade`. Until then, an uninstall still deletes them.
+
+#### OpenBao Dex discovery with a private CA
+
+- **Who is affected:** nobody has to act. New optional values `openbao.oidc.discoveryCA.existingSecret` and `openbao.oidc.discoveryCA.key` (default `ca.crt`) let OpenBao trust a private CA for the Dex issuer. See [Installation → Dex issuer with a private CA]({{< ref "../installation/#dex-issuer-served-by-a-private-ca" >}}). With the value unset, the rendered config Job, CronJob and script are unchanged.
+
+#### OpenBao init Job is bounded and the unseal CronJob is on by default (action required)
+
+- **Who is affected:** installs that let the chart initialise OpenBao (`openbao.enabled=true`, `openbao.init.enabled=true`, not dev mode).
+- **Unseal CronJob on by default:** `openbao.init.unsealCronJob.enabled` now defaults to `true`, so the chart renders the CronJob and the read-only Role that lets it read the unseal-keys Secret. The OpenBao StatefulSet uses the `OnDelete` update strategy and a Shamir-sealed node comes back sealed, so a restarted Raft node used to stay sealed until the next `helm upgrade`. The CronJob (schedule `*/5 * * * *` by default) unseals it. If you use KMS auto-unseal, set `openbao.init.unsealCronJob.enabled=false` (and `openbao.init.enabled=false`, as before). It is never rendered in dev mode.
+- **The init Job fails instead of hanging:** it runs once (`backoffLimit: 0`) with a 10 minute deadline (`activeDeadlineSeconds: 600`), and every wait inside it has its own limit. Run `helm install` and `helm upgrade` with `--timeout 10m` or more, because the hook is part of the Helm operation and a shorter timeout can end the operation before the Job finishes or reports its error.
+- **It refuses to overwrite unseal keys:** if OpenBao is not initialised but the unseal-keys Secret already holds key shares, the Job stops and does not initialise. If OpenBao is initialised but the Secret is missing or holds no shares, the Job stops with restore instructions. Both messages and their recovery steps are in [Troubleshooting → OpenBao Issues]({{< ref "../troubleshooting/#openbao-init-job-fails-error-lines" >}}).
+- **Root token:** it is now revoked after every first initialisation, including when the Kubernetes auth bootstrap is off. A failed bootstrap step still stops the Job without revoking it, so you can finish by hand.
+- **Rollback:** set `openbao.init.unsealCronJob.enabled=false` to return to unsealing on `helm upgrade` only.
 
 #### `values-production.yaml` is removed
 

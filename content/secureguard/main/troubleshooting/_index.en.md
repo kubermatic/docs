@@ -80,7 +80,7 @@ Managing a distributed secret synchronization engine involves dealing with netwo
      kubectl exec -it secureguard-openbao-0 -n secureguard-system -- bao status
      ```
   2. Look for `Sealed: true`.
-  3. **With self-initialization (default):** the key shares are in the `<release>-openbao-keys` Secret and the init hook re-unseals every node on the next `helm upgrade`. To re-unseal immediately without an upgrade, either enable the periodic sweep (`openbao.init.unsealCronJob.enabled=true`) or unseal manually with the stored shares:
+  3. **With self-initialization (default):** the key shares are in the `<release>-openbao-keys` Secret and the unseal CronJob (`openbao.init.unsealCronJob.enabled`, on by default) re-unseals a sealed node on its next run (every 5 minutes by default), and the init hook re-unseals every node on each `helm upgrade`. If the CronJob is turned off, enable it (`openbao.init.unsealCronJob.enabled=true`) or unseal manually with the stored shares:
      ```bash
      # Retrieve the key shares (newline-separated) from the Secret
      kubectl get secret secureguard-openbao-keys -n secureguard-system \
@@ -93,6 +93,18 @@ Managing a distributed secret synchronization engine involves dealing with netwo
   4. **With KMS auto-unseal**, pods unseal themselves on start — a stuck `Sealed: true` points to a KMS connectivity/permission problem; check the pod logs and your cloud KMS access.
   5. Once the threshold is met, the pod will become ready. For restart-resilient production, prefer [KMS auto-unseal]({{< ref "../installation/#automatic-unsealing-with-a-kms-higher-security" >}}).
 
+### Install or Upgrade Fails in the OpenBao Init Job (`ERROR:` lines)
+- **Cause**: The init Job runs once (`backoffLimit: 0`) with a 10 minute deadline and prints an `ERROR:` line for every failure; read it with `kubectl logs job/<fullname>-openbao-init -n secureguard-system` (list the Job with `kubectl get jobs -n secureguard-system`). Run `helm install` and `helm upgrade` with `--timeout 10m` or more, so Helm waits as long as the Job can run. The unseal key shares and the root token are never printed.
+- **Resolution** by message:
+  - `OpenBao is initialized but the unseal-keys Secret '<name>' does not exist.` The Secret was deleted. Restore it from your backup (see [OpenBao Self-Initialization & Unsealing]({{< ref "../installation/#openbao-self-initialization--unsealing" >}})), or delete the OpenBao data volumes and reinstall if you have no copy (this destroys the stored secrets).
+  - `OpenBao is initialized but Secret '<name>' holds no unseal key shares.` An earlier init Job stopped before it stored the shares, and they are lost. Restore the shares from a backup, or delete the OpenBao data volumes and reinstall.
+  - `OpenBao is not initialized but Secret '<name>' already holds unseal key shares.` The shares belong to another OpenBao data set, and the Job does not overwrite them. Back them up, then delete the Secret to initialise a new OpenBao; or restore the OpenBao data volumes that match them.
+  - `the unseal key shares could not be stored in Secret '<name>'.` OpenBao is initialised but its shares existed only in the Job, so they are lost. Delete the OpenBao data volumes and reinstall.
+  - `OpenBao node <n> is still sealed; check its log, then rerun with 'helm upgrade'.` Check the pod log, then run `helm upgrade` again.
+  - `the root token could not be revoked; it does not expire.` Generate a root token with `bao operator generate-root`, find the other root token with `bao list auth/token/accessors` and revoke it with `bao token revoke -accessor`.
+  - `timed out waiting for ...` OpenBao or the Kubernetes API did not answer in time; check the OpenBao pods and rerun the upgrade.
+- **Unseal CronJob failing**: a run exits non-zero and logs `OpenBao node <n> is still sealed; check its log.` or `could not read Secret '<name>'.`; check the node log and that the keys Secret exists. Runs do not overlap and each stops after 4 minutes.
+
 ### Upgrade Fails: `Release ... already runs the bundled OpenBao`
 - **Cause**: `openbao.enabled` now defaults to `false`. Upgrading a release that runs the bundled OpenBao without it would delete the OpenBao StatefulSet, so the chart refuses.
 - **Resolution**: Add `--set openbao.enabled=true` (or `openbao.enabled: true` in your values) to keep it. To remove OpenBao on purpose, add `--set openbao.allowRemoval=true`. See [Upgrade Guides]({{< ref "../upgrade-guides/#openbao-opt-in-and-no-default-eso-store" >}}), including the note that GitOps tools that render offline skip this check.
@@ -104,6 +116,10 @@ Managing a distributed secret synchronization engine involves dealing with netwo
 ### Install Fails: `openbao.server.dev.enabled cannot be combined with ...`
 - **Cause**: Dev-mode OpenBao is unsealed with a well-known root token, so the chart refuses to render it together with an Ingress, a Gateway route, the sub-chart's ingress or route, a `LoadBalancer` Service, `hostNetwork` or `openbao.extraObjects`. The message names the offending value.
 - **Resolution**: Disable dev mode, or remove the value it names. `NodePort` is allowed. There is no override.
+
+### OpenBao Config Job Fails with `x509: certificate signed by unknown authority`
+- **Cause**: OpenBao fetches the Dex discovery document itself, and the Dex issuer is served with a certificate from a private or internal CA that OpenBao does not trust. The job log prints OpenBao's x509 error from `bao write auth/oidc/config`.
+- **Resolution**: Put the CA certificate in a Secret and set `openbao.oidc.discoveryCA.existingSecret` (and `key` if it is not `ca.crt`), then run `helm upgrade`. See [Installation → Dex issuer served by a private CA]({{< ref "../installation/#dex-issuer-served-by-a-private-ca" >}}). If the log says `openbao.oidc.discoveryCA is set but ... is missing or empty`, the Secret does not exist or the key is wrong.
 
 ### Install Fails in the Post-Install Hook (`INSTALLATION FAILED: failed post-install`)
 - **Cause**: With the reconcile CronJob off (the default), the OpenBao config hook fails the release when OpenBao cannot reach Dex's discovery URL within `openbao.oidc.discoveryTimeoutSeconds` (60 by default), typically because the public DNS name or certificate for the Dex issuer is not ready yet. The job log prints OpenBao's error and `ERROR: OIDC NOT configured.`

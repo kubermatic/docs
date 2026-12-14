@@ -581,8 +581,9 @@ openbao:
 
 A freshly deployed OpenBao is **sealed** and must be initialized and unsealed before it can serve secrets. The chart automates this so no manual `operator init`/unseal is required (`openbao.init.enabled`, default `true`):
 
-- A weight-0 post-install/upgrade hook Job runs `operator init` on the leader, unseals every Raft node, bootstraps Kubernetes auth + a chart admin role, and then **revokes the root token** — it is used once in memory and never persisted.
-- The Shamir unseal **key shares** are stored in the `<release>-openbao-keys` Secret (`keyShares: 5`, `keyThreshold: 3` by default).
+- A weight-0 post-install/upgrade hook Job runs `operator init` on the leader, unseals every Raft node, bootstraps Kubernetes auth + a chart admin role, and then **revokes the root token** — it is used once in memory and never persisted. The root token is revoked after every first initialisation, also when the Kubernetes auth bootstrap is off.
+- The Shamir unseal **key shares** are stored in the `<release>-openbao-keys` Secret (`keyShares: 5`, `keyThreshold: 3` by default). The Job creates the empty Secret before it initialises OpenBao, stores the shares in one write and reads them back before it unseals anything. If OpenBao is not initialised but the Secret already holds shares, the Job refuses to initialise and does not overwrite them; if OpenBao is initialised but the Secret is missing or empty, the Job stops and tells you how to recover (see [Troubleshooting]({{< ref "../troubleshooting/#install-or-upgrade-fails-in-the-openbao-init-job-error-lines" >}})).
+- The Job runs once (`backoffLimit: 0`) with a 10 minute deadline instead of retrying or hanging, so run `helm install` and `helm upgrade` with `--timeout 10m` or more.
 
 {{% notice warning %}}
 **Back up the `<release>-openbao-keys` Secret — immediately after the first install, as a day-one step.** Without the unseal keys you cannot unseal OpenBao and your secrets are unrecoverable. Copy it out of the cluster to your organization's secrets manager / offline escrow (do **not** leave the only copy in the same cluster it protects), then verify you can read it back:
@@ -605,15 +606,17 @@ openbao:
     # secretName: ""     # defaults to <release>-openbao-keys
 ```
 
-**Restart behavior (Shamir seal).** With the default Shamir seal, a pod that restarts comes back **sealed**. The init hook re-unseals every node on each `helm upgrade`; to also re-unseal automatically between upgrades, enable the periodic sweep:
+**Restart behavior (Shamir seal).** With the default Shamir seal, a pod that restarts comes back **sealed**, and the OpenBao StatefulSet's `OnDelete` update strategy means an upgrade does not replace the pods for you. The init hook re-unseals every node on each `helm upgrade`. Between upgrades, the **unseal CronJob re-unseals any sealed node**. It is on by default whenever the chart initialises OpenBao (`openbao.enabled`, `openbao.init.enabled` and `openbao.init.unsealCronJob.enabled`, and not dev mode):
 
 ```yaml
 openbao:
   init:
     unsealCronJob:
-      enabled: true
+      enabled: true          # default
       schedule: "*/5 * * * *"
 ```
+
+The CronJob does not run overlapping jobs, makes one attempt per run and stops after 4 minutes. Its ServiceAccount can read only the `<release>-openbao-keys` Secret. With KMS auto-unseal, set `enabled: false` (see below).
 
 ### Automatic Unsealing with a KMS (higher security)
 
@@ -643,9 +646,32 @@ openbao:
           service_registration "kubernetes" {}
   init:
     enabled: false       # KMS unseals automatically; no self-init Job or key-shares Secret
+    unsealCronJob:
+      enabled: false     # nothing to unseal with the stored shares
 ```
 
 OpenBao also supports `gcpckms`, `azurekeyvault`, and `transit` seal types — swap the `seal` stanza accordingly.
+
+### Dex issuer served by a private CA
+
+OpenBao fetches the Dex discovery document itself when the chart writes its OIDC configuration. If the Dex issuer URL is served with a certificate from a private or internal CA, that write fails with an x509 `unknown authority` error. Give OpenBao the CA with `openbao.oidc.discoveryCA`:
+
+```bash
+kubectl create secret generic dex-ca --namespace secureguard-system --from-file=ca.crt=./ca.crt
+```
+
+```yaml
+openbao:
+  oidc:
+    discoveryCA:
+      existingSecret: dex-ca   # Secret in the release namespace holding the PEM certificate
+      key: ca.crt              # key inside the Secret (default)
+```
+
+- The chart takes only the Secret's name and key, never the PEM itself. The Secret must exist **before** the install or upgrade.
+- The Secret is mounted read-only into the OpenBao config hook Job and the reconcile CronJob, and passed to OpenBao as `oidc_discovery_ca_pem`. If the value is set and the file is missing or empty, the run fails before it writes any OIDC configuration (it never skips silently). The schema accepts only a valid Secret name and a key of letters, digits, `-`, `_` and `.`.
+- With `existingSecret` empty (the default), OpenBao trusts only its system CAs, and nothing about the config Job or CronJob changes.
+- **Rotating the CA:** update the Secret and run `helm upgrade`. The hook Job writes the OIDC configuration again, but the reconcile CronJob never overwrites a configuration that exists, so it does not pick up the new CA on its own.
 
 ### Ingress & TLS
 Ensure that traffic to the SecureGuard dashboard, the proxy, and OpenBao is encrypted via TLS. The chart provides **three independent ingress blocks**: `ingress` (dashboard + proxy), `dexIngress` (Dex, exposed at `/dex` on the dashboard host), and `openbaoIngress` (OpenBao UI/API on its own hostname). Configure Ingress annotations to use a tool like cert-manager for automatic certificate provisioning.
