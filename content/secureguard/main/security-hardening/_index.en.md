@@ -78,6 +78,7 @@ dex:
 The proxy uses HTTP-only, SameSite=Lax session cookies with 8-hour expiry. For enhanced security:
 
 - Set a strong `SESSION_SECRET` (minimum 32 bytes of cryptographically random data)
+- Optionally set `auth.sessionEncryptionKey` (`SESSION_ENCRYPTION_KEY`, exactly 32 bytes, for example from `openssl rand -base64 24`) so the cookie is also encrypted and the email, groups and CSRF token in it cannot be read by whoever sees the cookie. It takes effect when the proxy restarts and signs everyone out (see [Advanced Configuration → Environment Variables]({{< ref "../advanced-configuration/#environment-variables" >}}))
 - Do not enable "remember me" functionality — this is a secrets dashboard
 - Ensure cookies are marked `Secure` (requires HTTPS)
 

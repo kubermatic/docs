@@ -37,7 +37,7 @@ These endpoints implement the OIDC authorization code flow with PKCE via Dex. Th
 |---|---|
 | `GET /api/auth/login` | Initiates the OIDC login flow (redirect to Dex with a PKCE code challenge) |
 | `GET /api/auth/callback` | Exchanges the authorization code for tokens, verifies the ID token, and stores user info in an HTTP-only session cookie |
-| `GET /api/auth/logout` | Clears the session cookie |
+| `POST /api/auth/logout` | Ends the session: clears the session cookie and answers `204`. With a signed-in session it needs the session's CSRF token in `X-CSRF-Token` (otherwise `403`, and the session stays), so another site cannot sign the user out. Without a session it answers `204` as well. A `GET` gets `405`. If the cleared session cannot be saved, it answers `500` with `{"error":"Failed to end the session"}` |
 | `GET /api/auth/user` | Returns the current user (or `401` with `{"authenticated": false}`) |
 
 **`GET /api/auth/user` response:**
@@ -59,7 +59,7 @@ The `groups` claim drives impersonation and therefore Kubernetes RBAC.
 
 ### CSRF Contract
 
-`csrfToken` is the session's CSRF token. Clients must echo it in the **`X-CSRF-Token`** request header on **all mutating requests** (POST/PUT/PATCH/DELETE) to any protected endpoint. Mutating requests without a matching token are rejected with `403`.
+`csrfToken` is the session's CSRF token. Clients must echo it in the **`X-CSRF-Token`** request header on **all mutating requests** (POST/PUT/PATCH/DELETE) to any protected endpoint. Mutating requests without a matching token are rejected with `403`. Sign-out (`POST /api/auth/logout`) needs it too.
 
 ## Cluster Management
 
@@ -184,3 +184,5 @@ All errors use a consistent JSON format:
 | `404` | Cluster not found |
 | `502` | Upstream failure (cluster onboarding or per-cluster Secret persistence failed, invalid cluster TLS configuration) |
 | `503` | No clusters available |
+
+The dashboard's nginx answers in the same JSON format when it cannot get an answer from the proxy: `502` `Proxy unavailable` (the proxy is not reachable), `503` `Service unavailable`, `504` `Proxy timeout` (no answer within 30 seconds on `/api/auth`, or within 5.5 minutes on `/api/kube` and `/api/clusters`), `413` `Request body too large` (a body over 3 MiB on `/api/kube` and `/api/clusters`, over 1 MiB on `/api/auth`), and `404` `Not found` for an `/api` path that it does not forward. Errors that the proxy sends itself, its own `503`s included, pass through unchanged. Some errors that nginx produces itself are still its HTML pages, for example `400` for a request header or cookie over 8 KiB.
