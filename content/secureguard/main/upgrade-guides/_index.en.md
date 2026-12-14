@@ -189,6 +189,7 @@ Quick checklist for an existing release:
 5. Stop passing `-f values-production.yaml`; the file is gone.
 6. Decide who gets access in OpenBao, and whether you want the reconcile CronJob.
 7. Rename any reference to the Gateway listener `https` and create or issue the per-host certificate Secrets, if you use a chart-created Gateway with HTTPS.
+8. Move `eso.installCRDs` to `external-secrets.installCRDs`, and plan the manual ESO CRD cleanup if you ever uninstall.
 
 #### OIDC client secret is required
 
@@ -290,6 +291,14 @@ Quick checklist for an existing release:
 - **What changed:** the chart used to render one hostname-less HTTPS listener named `https` for up to three hosts, so cert-manager's Gateway integration, which skips listeners without a hostname, issued nothing. It now renders one listener per distinct host of an enabled route: `https-dashboard`, `https-dex` (only when Dex has its own host) and `https-openbao`, each with its hostname and its own certificate Secret. Each HTTPRoute attaches to the listener of its host.
 - **What you must do:** change anything of your own that references the listener name `https` (your HTTPRoutes, policies) to the new names. If `gateway.listeners.https.certificateRefs` is empty, create the Secrets `<fullname>-dashboard-tls`, `<fullname>-dex-tls` and `<fullname>-openbao-tls` (only those for listeners that are rendered), or let cert-manager issue them from `gateway.annotations`. A `certificateRefs` value you already set is applied to every listener unchanged. Details: [Installation → Gateway API]({{< ref "../installation/#gateway-api-instead-of-ingress" >}}).
 - **Render failure:** with HTTPS on and no enabled route with a hostname, the render now fails instead of producing a Gateway with no TLS listener.
+
+#### `helm uninstall` keeps the ESO CRDs; `eso.installCRDs` is removed (action required)
+
+- **Old behaviour:** the `external-secrets` sub-chart only reads values under its own name, so the old `eso.installCRDs` was never read. The ESO CRDs were always installed without `helm.sh/resource-policy: keep`, so `helm uninstall` deleted them and, with them, every ExternalSecret, SecretStore, ClusterSecretStore and PushSecret in the cluster.
+- **New behaviour:** the chart sets `external-secrets.crds.annotations` to `helm.sh/resource-policy: keep`, so `helm uninstall` leaves the ESO CRDs and every custom resource of those kinds in the cluster. To remove them, follow [Uninstalling]({{< ref "../installation/#uninstalling" >}}).
+- **Values:** `eso.installCRDs` is removed and a leftover value **fails the render** with a message naming `external-secrets.installCRDs`. Set `external-secrets.installCRDs` instead. `eso.enabled` stays: it is the switch for the bundled ESO. Every other value of the ESO sub-chart goes under `external-secrets.*` (for example `external-secrets.resources`), not under `eso.*`.
+- **Resources:** the three bundled ESO Deployments (controller, webhook, cert controller) now request `10m` CPU and `32Mi` memory, with no limits. Override them under `external-secrets.resources`, `external-secrets.webhook.resources` and `external-secrets.certController.resources`.
+- **Existing releases:** the annotation is added to the CRDs on the next `helm upgrade`. Until then, an uninstall still deletes them.
 
 #### `values-production.yaml` is removed
 

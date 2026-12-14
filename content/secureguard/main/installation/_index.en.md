@@ -532,8 +532,22 @@ Five things outlive the release and must be removed by hand if you are decommiss
 - **OpenBao data PVCs** — one per Raft replica. StatefulSet volume claims are never garbage-collected by Helm. Removing them destroys your secrets.
 - **`<release>-openbao-keys`** — written by the init Job, so it is not part of the release. Keep it if you intend to reinstall against the same PVCs.
 - **`<release>-dex-admin`** — only exists if you enabled the demo static admin; carries `helm.sh/resource-policy: keep`.
+- **External Secrets Operator CRDs** — the chart sets `helm.sh/resource-policy: keep` on them (`external-secrets.crds.annotations`), so `helm uninstall` leaves the CRDs **and every ExternalSecret, SecretStore, ClusterSecretStore and PushSecret** in the cluster. Deleting a CRD deletes all objects of that kind, so remove them only when you want that, and in the order below.
 - **SecureGuard CRDs** — installed by a pre-install hook Job rather than from `crds/`, so Helm does not track them: `esodeployments.deploy.secureguard.io`, `esoversions.deploy.secureguard.io`, `sgagents.agent.secureguard.io`, `federationservers.federation.secureguard.io`, `federationauthorizations.federation.secureguard.io`. Removing a CRD also removes every custom resource of that kind.
 - **Catalog-managed `ESOVersion` resources** — applied by the starter catalog hook Job, so `helm uninstall` does not remove them. Delete them with `kubectl delete esoversion -l app.kubernetes.io/managed-by=secureguard-eso-catalog`.
+
+**Removing the ESO CRDs and their objects.** Delete the objects while the External Secrets Operator is still running, then uninstall, then delete the CRDs. ExternalSecrets carry a finalizer that only the ESO controller clears, so objects deleted after the controller is gone can stay stuck in `Terminating`. Deleting an ExternalSecret can also delete the Kubernetes Secret it created, depending on its target `creationPolicy`; check the targets first.
+
+```bash
+kubectl delete externalsecrets.external-secrets.io --all --all-namespaces
+kubectl delete pushsecrets.external-secrets.io --all --all-namespaces
+kubectl delete secretstores.external-secrets.io --all --all-namespaces
+kubectl delete clustersecretstores.external-secrets.io --all
+helm uninstall secureguard --namespace secureguard-system
+kubectl get crds -o name | grep '\.external-secrets\.io$' | xargs kubectl delete
+```
+
+Set `external-secrets.installCRDs=false` if you manage the CRDs yourself. The old key `eso.installCRDs` was never read and now fails the render.
 
 {{% notice warning %}}
 Removing the PVCs or `<release>-openbao-keys` makes the stored secrets unrecoverable. Confirm your escrowed copy of the unseal keys first.
