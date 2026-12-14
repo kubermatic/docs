@@ -115,6 +115,23 @@ subjects:
     name: platform-engineers
 ```
 
+{{% notice info %}}
+**The built-in `view` ClusterRole is not enough.** When a cluster denies the signed-in account, the dashboard banner suggests a `kubectl create clusterrolebinding ... --clusterrole=view` command. The built-in `view` role does not include Secrets or CustomResourceDefinitions, and it includes the External Secrets Operator resources only if ESO aggregates its roles into `view`. The ESO Helm chart does this by default (`rbac.aggregateToView: true`), but a custom ESO install can turn it off. The Reloader configs, ESODeployments, ESOVersions, SGAgents and federation resources are not part of `view`. Pages that read these can still return `403 Forbidden` with only the `view` binding. For a working read-only setup, bind the group to a ClusterRole that grants `get` and `list` on every resource the dashboard reads, as the `secureguard-viewer` example above does for the ESO resources, and extend it as needed:
+
+| API group | Resources | Edition |
+|---|---|---|
+| core (`""`) | `namespaces`, `events`, `secrets` | all |
+| `external-secrets.io` | `externalsecrets`, `secretstores`, `clustersecretstores`, `pushsecrets` | all |
+| `reloader.external-secrets.io` | `configs` | all |
+| `apps` | `deployments` (trimmed to Reloader activity) | all |
+| `deploy.secureguard.io` | `esoversions`, `esodeployments` | Enterprise |
+| `agent.secureguard.io` | `sgagents` | Enterprise |
+| `federation.secureguard.io` | `federationservers`, `federationauthorizations` | Enterprise Advanced |
+| `authorization.k8s.io` | `selfsubjectaccessreviews` (`create`; allowed to every authenticated user by default) | all |
+
+The proxy rejects `watch` requests, so `watch` is optional. Granting `get` on Secrets lets the proxy read Secret objects on the user's behalf. The proxy removes every value before the response reaches the browser. A generated least-privilege role and an opt-in chart value for it are planned, tracked in #580.
+{{% /notice %}}
+
 ### Example: namespaced read/write for a single user (email-based)
 
 Grant `alice@yourcompany.com` full control of ESO resources, but only in the `payments` namespace:
