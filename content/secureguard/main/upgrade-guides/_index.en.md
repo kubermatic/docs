@@ -314,6 +314,26 @@ Quick checklist for an existing release:
 - **Root token:** it is now revoked after every first initialisation, including when the Kubernetes auth bootstrap is off. A failed bootstrap step still stops the Job without revoking it, so you can finish by hand.
 - **Rollback:** set `openbao.init.unsealCronJob.enabled=false` to return to unsealing on `helm upgrade` only.
 
+#### SESSION_SECRET must be at least 32 bytes (action required)
+
+- **Who is affected:** anyone who sets `auth.sessionSecret` by hand, or sets `SESSION_SECRET` on the proxy directly, to a value shorter than 32 bytes. Chart-generated secrets are already 32 bytes.
+- **What changed:** the proxy refuses to start with a shorter `SESSION_SECRET`, and the chart refuses a hand-set `auth.sessionSecret` that short.
+- **Fix:** set a longer value before you upgrade, for example `openssl rand -hex 32`. Changing it signs every user out.
+- **Also:** proxy `502` responses no longer include the upstream error text, the proxy logs a warning at startup when session cookies are not `Secure`, and a login whose session cannot be saved now fails with an error instead of returning to the login page.
+
+#### The SG Agent deploys ESO only from allowed image repositories (action required)
+
+- **Who is affected:** anyone whose `ESODeployment` sets `spec.image.repository` to a mirror, and anyone with `ha.replicas` outside 1 to 10.
+- **Fix:** add each mirror to `sgAgent.allowedESOImageRepositories` (exact match, repository only, no tag or digest) **before** you upgrade. See [Advanced Configuration → Allowed ESO Image Repositories]({{< ref "../advanced-configuration/#allowed-eso-image-repositories" >}}).
+- **Otherwise:** the agent stops reconciling that `ESODeployment` and reports `Reconciled=False` with reason `InvalidSpec`; an ESO that already runs keeps its current image. `ha.replicas` outside 1 to 10 is refused the same way.
+- **Kubernetes 1.30 to 1.32:** the agent cannot write that status for an `ESODeployment` that also breaks the validation rules the CRD now has (`ha.replicas` 1 to 10, valid `targetNamespaces`, an `esoVersion` such as `v2.15.0`, an `image.repository` without tag or digest), so the refusal then shows only in the agent log. Fix such objects before you upgrade.
+
+#### Federation: `secretStoreRef.namespace` is required (action required)
+
+- **Who is affected:** `FederationServer` resources whose `exposedStores[].secretStoreRef` has no `namespace`, for `SecretStore` and `ClusterSecretStore` alike.
+- **What changed:** the broker no longer uses the `default` namespace. A store without a namespace is not served (requests get `404`) and the `FederationServer` reports `Degraded`.
+- **Fix:** set `secretStoreRef.namespace` on every exposed store before you upgrade.
+
 #### `values-production.yaml` is removed
 
 - **Who is affected:** anyone running `helm install` or `helm upgrade` with `-f values-production.yaml` from the chart. The file was never tested in CI and did not turn off any development default, so it is gone; the chart ships only `values.yaml`.

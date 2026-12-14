@@ -251,7 +251,7 @@ Federation errors are deterministic — the broker returns a distinct status per
 - **Resolution**: Create or extend a `FederationAuthorization` whose `identity.kubernetes.issuer`/`serviceAccount` match the caller and whose `allow[].store`/`keys` globs cover the requested key.
 
 ### `404 Not Found` (exit code `14`)
-- **Cause**: The store name in the URL is not in `FederationServer.spec.exposedStores`, or the key doesn't exist in the backing store.
+- **Cause**: The store name in the URL is not in `FederationServer.spec.exposedStores`, the store's `secretStoreRef.namespace` is missing (the `FederationServer` is then `Degraded` and the store is not served), or the key doesn't exist in the backing store.
 - **Resolution**: Check `exposedStores[].name` spelling and, for the interim resolver, that the backing Kubernetes Secret exists in the `secretStoreRef.namespace`.
 
 ### Broker Pod Not Starting
