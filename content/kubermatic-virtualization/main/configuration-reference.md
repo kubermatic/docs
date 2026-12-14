@@ -32,9 +32,10 @@ The installer checks the whole file when it loads it, and stops before it change
 11. [Dashboard](#dashboard)
 12. [cert-manager](#cert-manager)
 13. [VM Migration from vSphere](#vm-migration-from-vsphere)
-14. [Platform Feature Gates](#platform-feature-gates)
-15. [KDP Integration](#kdp-integration)
-16. [Complete Example](#complete-example)
+14. [VM Rebalancing](#vm-rebalancing)
+15. [Platform Feature Gates](#platform-feature-gates)
+16. [KDP Integration](#kdp-integration)
+17. [Complete Example](#complete-example)
 
 ---
 
@@ -327,6 +328,7 @@ kubevirt:
       - pciVendorSelector: "10DE:233B"
         resourceName: "nvidia.com/gpu"
   enforceRegionalScheduling: false
+  evictionStrategy: LiveMigrate
 ```
 
 Every `apply` writes this section to the KubeVirt CR, so a change takes effect on the next run.
@@ -338,6 +340,7 @@ Every `apply` writes this section to the KubeVirt CR, so a change takes effect o
 | `commonInstancetypesDeployment.enabled` | No | `true` | Deploys KubeVirt's bundle of common instance types and preferences, the sizes and OS presets VMs can be created from. |
 | `permittedHostDevices` | No | — | PCI devices, such as GPUs, that VMs may use. See [PCI Passthrough](#pci-passthrough). |
 | `enforceRegionalScheduling` | No | `false` | Deploys a Kyverno policy that keeps VMs in their subnet's region. See [Regional Scheduling](#regional-scheduling). |
+| `evictionStrategy` | No | `LiveMigrate` when VMs can run on more than one node | What KubeVirt does with a running VM when its node is drained: `LiveMigrate`, `LiveMigrateIfPossible`, `None` or `External`. See [Node Drains](#node-drains). |
 
 ### Developer Configuration
 
@@ -397,6 +400,53 @@ Only turn it on for nodes without hardware virtualization. While it is on, every
 | `completionTimeoutPerGiB` | `150` | Seconds per GiB of VM memory a migration may take before it is cancelled. Must be greater than 0. |
 | `progressTimeout` | `150` | Seconds a migration may make no progress before it is cancelled. Must be greater than 0. |
 | `allowAutoConverge` | `true` | Slows down a migrating VM's vCPUs when its memory changes faster than it can be copied, so the migration of a busy VM finishes instead of timing out. Without it, a node drain can wait on such a VM indefinitely. When unset, a value set directly on the KubeVirt CR is kept. |
+
+### Node Drains
+
+A node drain, by `kubectl drain` or by an upgrade, evicts every pod on the node. For a VM's pod,
+KubeVirt decides what happens from the VM's eviction strategy: the VM's own
+`spec.template.spec.evictionStrategy`, or `kubevirt.evictionStrategy` when the VM sets none.
+
+| Strategy | VM can live-migrate | VM cannot live-migrate |
+|---|---|---|
+| `LiveMigrate` | Moves to another node | Keeps running; the drain waits until the VM is stopped |
+| `LiveMigrateIfPossible` | Moves to another node | Shut down |
+| `None` | Shut down | Shut down |
+| `External` | Left to another controller: the machine-controller of KKP replaces the machine | Same |
+
+A VM cannot live-migrate when, for example, one of its disks is a ReadWriteOnce volume, or when it
+may only run on its current node. The VM's `LiveMigratable` condition says whether its disks,
+devices and network allow a migration, and why not:
+
+```bash
+kubectl get vmi -A -o custom-columns='NAMESPACE:.metadata.namespace,NAME:.metadata.name,NODE:.status.nodeName,STRATEGY:.spec.evictionStrategy,MIGRATABLE:.status.conditions[?(@.type=="LiveMigratable")].status'
+```
+
+`evictionStrategy` defaults to `LiveMigrate` when VMs can run on more than one node, so VMs move
+instead of stopping. VMs run on the static workers, or on the control plane nodes of a cluster
+without static workers: with static workers, the control plane nodes keep their `NoSchedule` taint.
+With a single such node, such as one control plane node and one worker, the cluster keeps
+KubeVirt's own default, `None`, as there is no other node to move to. It picks up `LiveMigrate`
+once a node is added, and goes back to `None` if it shrinks to one node again.
+
+KubeV records the strategy it writes in the `virtualization.k8c.io/eviction-strategy` annotation of
+the KubeVirt CR. When `evictionStrategy` is unset, a strategy set on the KubeVirt CR by hand, one
+that differs from the annotation, is kept. Removing `evictionStrategy` from the configuration
+brings the default back.
+
+KubeVirt copies the strategy into a VM when the VM starts. A change, including the default that an
+upgrade introduces, reaches a running VM at its next restart. `apply` restarts no VM.
+
+With `LiveMigrate`, a manual `kubectl drain` waits on a VM that cannot live-migrate and reports
+`VMI ... is configured with an eviction strategy but is not live-migratable`. Stop the VM, or give
+it `evictionStrategy: None` if a drain should shut it down. An upgrade does not wait on such a VM:
+it upgrades the VM's worker in place, without a drain.
+
+A VM that the dashboard's VM form places on a specific node gets `evictionStrategy: None`, so a
+drain stops it instead of waiting on it. Switching the VM back to automatic placement sets
+`LiveMigrate`. The form leaves any other strategy as it is. A VM the form placed on a node before
+KubeV v1.4.0 has no strategy of its own: it gets `None` when a change that needs a restart, such
+as a new size, is saved in the form.
 
 ### PCI Passthrough
 
@@ -1011,6 +1061,25 @@ VMware's Virtual Disk Development Kit (VDDK) lets Forklift copy disks faster tha
 Forklift then uses it for every vSphere provider that doesn't name its own image. In KDP mode, providers may not name their own, so `vddk.image` is the only way to give KDP projects VDDK.
 
 With `vddk.image` set, Forklift runs the pods of a migration plan as the ServiceAccount `kubev-migration`, unless the plan names its own. The KubeV controller-manager creates it in each plan's target namespace. With `vddk.imagePullSecret`, the credentials are kept as the Secret `kubev-vddk-pull` in the `kubermatic-virtualization` namespace and copied into each plan's target namespace for as long as a plan targets it. Anyone who can read Secrets there can read the copy, so use a token that can only pull.
+
+---
+
+## VM Rebalancing
+
+The `rebalancing` section turns on VM rebalancing: the Kubernetes descheduler live-migrates VMs that break their spreading rules, for example the control plane VMs of a cluster that ended up on one host after an upgrade. Only VMs that can live-migrate are moved. The [VM Rebalancing]({{< ref "tutorials-howtos/vm-rebalancing" >}}) guide explains which VMs move, how often, and how to keep a VM where it is.
+
+```yaml
+rebalancing:
+  enabled: true
+  dryRun: false
+```
+
+| Field | Required | Default | Description |
+|---|---|---|---|
+| `enabled` | No | `false` | Installs the descheduler in `kube-system`, and a Kyverno policy that marks the VMs it may move. Requires VMs to be able to run on more than one node (at least two static workers, or two control plane nodes on a cluster without static workers), and [`kubevirt.evictionStrategy`](#node-drains) unset, `LiveMigrate` or `External`. |
+| `dryRun` | No | `false` | The descheduler logs the VMs it would move and moves none. Has no effect unless `enabled` is set. |
+
+Turning rebalancing off removes the descheduler and the policy. The labels the policy set on VMs stay and have no effect.
 
 ---
 
