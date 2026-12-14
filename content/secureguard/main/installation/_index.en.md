@@ -653,6 +653,47 @@ ingress:
         - secureguard.yourdomain.com
 ```
 
+#### Gateway API instead of Ingress
+
+To use the [Gateway API](https://gateway-api.sigs.k8s.io/) instead of an Ingress, set `gateway.enabled=true`. It cannot be combined with `ingress.enabled` (the render fails). The cluster needs the Gateway API CRDs and a controller that implements them. With `gateway.create=true` the chart creates the Gateway from `gateway.gatewayClassName`. With `gateway.create=false` the HTTPRoutes attach to an existing Gateway named in `gateway.gatewayRef`, and the Gateway's owner decides its listeners and certificates.
+
+With `gateway.create=true` and `gateway.listeners.https.enabled=true`, the chart renders **one HTTPS listener per hostname**, each with its own `hostname` and its own certificate Secret. Only the hosts of enabled routes get a listener, and a host that two routes share gets one listener:
+
+| Listener | Serves | Default certificate Secret |
+|---|---|---|
+| `https-dashboard` | `gateway.hostnames.dashboard` (and Dex, when `gateway.hostnames.dex` is empty or equal to it) | `<fullname>-dashboard-tls` |
+| `https-dex` | `gateway.hostnames.dex`, only when it differs from the dashboard host and `dex.enabled` and `routes.dex.enabled` are true | `<fullname>-dex-tls` |
+| `https-openbao` | `gateway.hostnames.openbao`, when `openbao.enabled` and `routes.openbao.enabled` are true | `<fullname>-openbao-tls` |
+
+`<fullname>` is the release name followed by `-secureguard`, or just the release name when it already contains `secureguard` (for example `secureguard-dashboard-tls` for a release named `secureguard`). Each HTTPRoute attaches to the listener of its own host. The plain `http` listener has no hostname and only carries the redirect to HTTPS (a 301, which turns a POST into a GET, so API clients must call the `https://` URL directly). The chart never renders a listener without a hostname, and with HTTPS on but no enabled route to serve, the render fails.
+
+```yaml
+gateway:
+  enabled: true
+  create: true
+  gatewayClassName: example-gateway-class   # the GatewayClass of your controller
+  annotations:
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+  hostnames:
+    dashboard: secureguard.example.com
+    openbao: openbao.secureguard.example.com
+  listeners:
+    https:
+      enabled: true
+routes:
+  dashboard:
+    enabled: true
+  openbao:
+    enabled: true
+```
+
+- **cert-manager:** cert-manager's Gateway integration issues a certificate for every listener that has a hostname, so the annotation in `gateway.annotations` is enough to get one Secret per listener under the default names above. Without an issuer annotation, create those Secrets yourself before the install.
+- **One certificate for all hosts:** set `gateway.listeners.https.certificateRefs` (a list of `name`, optionally `namespace`) to use your own Secret, for example a wildcard certificate. The value is applied to **every** HTTPS listener and replaces the default per-listener names.
+
+{{% notice warning %}}
+**Upgrading from an earlier chart?** The single `https` listener is now `https-dashboard`, `https-dex` and `https-openbao`. Anything of your own that references the listener named `https` (HTTPRoutes, policies) must use the new names. See [Upgrade Guides]({{< ref "../upgrade-guides/#gateway-https-listeners-are-per-hostname-action-required" >}}).
+{{% /notice %}}
+
 {{% notice tip %}}
 The chart no longer ships a `values-production.yaml`. Use the [production install example](#production-install-example) above as the base for your own values file.
 {{% /notice %}}

@@ -188,6 +188,7 @@ Quick checklist for an existing release:
 4. Remove the values that no longer exist (see below).
 5. Stop passing `-f values-production.yaml`; the file is gone.
 6. Decide who gets access in OpenBao, and whether you want the reconcile CronJob.
+7. Rename any reference to the Gateway listener `https` and create or issue the per-host certificate Secrets, if you use a chart-created Gateway with HTTPS.
 
 #### OIDC client secret is required
 
@@ -282,6 +283,13 @@ Quick checklist for an existing release:
 - **Fix:** set `sgAgent.leaderElect=true`, or set `sgAgent.replicaCount=1`.
 - **Rollout:** with leader election off (the default), the agent Deployment now rolls out with `maxSurge: 0` and `maxUnavailable: 1`, so the old agent stops before the new one starts. To use your own update strategy, set `sgAgent.strategy`. If you switch an existing agent Deployment to `Recreate` on a release installed with Helm 4 (server-side apply), run that upgrade once with `helm upgrade --server-side=false`.
 - **Scheduling:** `sgAgent` and `federation` now have their own `nodeSelector`, `tolerations`, `affinity`, `priorityClassName`, `topologySpreadConstraints` and `terminationGracePeriodSeconds` values. The top-level keys apply to the dashboard only.
+
+#### Gateway HTTPS listeners are per hostname (action required)
+
+- **Who is affected:** installs with `gateway.enabled=true`, `gateway.create=true` and `gateway.listeners.https.enabled=true`.
+- **What changed:** the chart used to render one hostname-less HTTPS listener named `https` for up to three hosts, so cert-manager's Gateway integration, which skips listeners without a hostname, issued nothing. It now renders one listener per distinct host of an enabled route: `https-dashboard`, `https-dex` (only when Dex has its own host) and `https-openbao`, each with its hostname and its own certificate Secret. Each HTTPRoute attaches to the listener of its host.
+- **What you must do:** change anything of your own that references the listener name `https` (your HTTPRoutes, policies) to the new names. If `gateway.listeners.https.certificateRefs` is empty, create the Secrets `<fullname>-dashboard-tls`, `<fullname>-dex-tls` and `<fullname>-openbao-tls` (only those for listeners that are rendered), or let cert-manager issue them from `gateway.annotations`. A `certificateRefs` value you already set is applied to every listener unchanged. Details: [Installation → Gateway API]({{< ref "../installation/#gateway-api-instead-of-ingress" >}}).
+- **Render failure:** with HTTPS on and no enabled route with a hostname, the render now fails instead of producing a Gateway with no TLS listener.
 
 #### `values-production.yaml` is removed
 
