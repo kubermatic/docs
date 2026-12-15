@@ -536,7 +536,7 @@ Five things outlive the release and must be removed by hand if you are decommiss
 - **SecureGuard CRDs** — installed by a pre-install hook Job rather than from `crds/`, so Helm does not track them: `esodeployments.deploy.secureguard.io`, `esoversions.deploy.secureguard.io`, `sgagents.agent.secureguard.io`, `federationservers.federation.secureguard.io`, `federationauthorizations.federation.secureguard.io`. Removing a CRD also removes every custom resource of that kind.
 - **Catalog-managed `ESOVersion` resources** — applied by the starter catalog hook Job, so `helm uninstall` does not remove them. Delete them with `kubectl delete esoversion -l app.kubernetes.io/managed-by=secureguard-eso-catalog`.
 
-**Removing the ESO CRDs and their objects.** Delete the objects while the External Secrets Operator is still running, then uninstall, then delete the CRDs. ExternalSecrets carry a finalizer that only the ESO controller clears, so objects deleted after the controller is gone can stay stuck in `Terminating`. Deleting an ExternalSecret can also delete the Kubernetes Secret it created, depending on its target `creationPolicy`; check the targets first.
+**Removing the ESO CRDs and their objects.** Delete the objects while the External Secrets Operator is still running, then uninstall, then delete the CRDs. ExternalSecrets carry a finalizer that only the ESO controller clears, so objects deleted after the controller is gone can stay stuck in `Terminating`. Deleting an ExternalSecret can also delete the Kubernetes Secret it created, depending on its target `creationPolicy`; check the targets first. If you uninstall first, deleting a namespace that still holds an ExternalSecret hangs on that finalizer.
 
 ```bash
 kubectl delete externalsecrets.external-secrets.io --all --all-namespaces
@@ -547,7 +547,9 @@ helm uninstall secureguard --namespace secureguard-system
 kubectl get crds -o name | grep '\.external-secrets\.io$' | xargs kubectl delete
 ```
 
-Set `external-secrets.installCRDs=false` if you manage the CRDs yourself. The old key `eso.installCRDs` was never read and now fails the render.
+Set `external-secrets.installCRDs=false` if you manage the CRDs yourself, but not in the same upgrade that first installs a chart version with the kept CRDs: upgrade once with `true`, then switch, or Helm deletes the CRDs of the older release and every object of those kinds with them. The old key `eso.installCRDs` was never read; setting it to `false` now fails the render.
+
+The kept CRDs still name the release that installed them. Reinstalling with the same release name and namespace works and Helm adopts them; installing under a different release name or namespace is refused with `invalid ownership metadata` until you delete the CRDs as shown above.
 
 {{% notice warning %}}
 Removing the PVCs or `<release>-openbao-keys` makes the stored secrets unrecoverable. Confirm your escrowed copy of the unseal keys first.
@@ -581,7 +583,7 @@ openbao:
 
 A freshly deployed OpenBao is **sealed** and must be initialized and unsealed before it can serve secrets. The chart automates this so no manual `operator init`/unseal is required (`openbao.init.enabled`, default `true`):
 
-- A weight-0 post-install/upgrade hook Job runs `operator init` on the leader, unseals every Raft node, bootstraps Kubernetes auth + a chart admin role, and then **revokes the root token** — it is used once in memory and never persisted. The root token is revoked after every first initialisation, also when the Kubernetes auth bootstrap is off.
+- A weight-0 post-install/upgrade hook Job runs `operator init` on the leader, unseals it, bootstraps Kubernetes auth + a chart admin role, **revokes the root token** — it is used once in memory and never persisted — and only then unseals the remaining Raft nodes, so a stuck follower cannot leave the token unrevoked (a rerun or the unseal CronJob finishes the unseal). The root token is revoked after every first initialisation, also when the Kubernetes auth bootstrap is off.
 - The Shamir unseal **key shares** are stored in the `<release>-openbao-keys` Secret (`keyShares: 5`, `keyThreshold: 3` by default). The Job creates the empty Secret before it initialises OpenBao, stores the shares in one write and reads them back before it unseals anything. If OpenBao is not initialised but the Secret already holds shares, the Job refuses to initialise and does not overwrite them; if OpenBao is initialised but the Secret is missing or empty, the Job stops and tells you how to recover (see [Troubleshooting]({{< ref "../troubleshooting/#install-or-upgrade-fails-in-the-openbao-init-job-error-lines" >}})).
 - The Job runs once (`backoffLimit: 0`) with a 10 minute deadline instead of retrying or hanging, so run `helm install` and `helm upgrade` with `--timeout 10m` or more.
 

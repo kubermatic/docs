@@ -189,8 +189,8 @@ Quick checklist for an existing release:
 5. Stop passing `-f values-production.yaml`; the file is gone.
 6. Decide who gets access in OpenBao, and whether you want the reconcile CronJob.
 7. Rename any reference to the Gateway listener `https` and create or issue the per-host certificate Secrets, if you use a chart-created Gateway with HTTPS.
-8. Move `eso.installCRDs` to `external-secrets.installCRDs`, and plan the manual ESO CRD cleanup if you ever uninstall.
-9. Run `helm upgrade` with `--timeout 10m` or more, and set `openbao.init.unsealCronJob.enabled=false` if you use KMS auto-unseal.
+8. Remove `eso.installCRDs=false` (use `external-secrets.installCRDs`), do not switch `external-secrets.installCRDs` to `false` in the same upgrade that first installs this version, and plan the manual ESO CRD cleanup if you ever uninstall.
+9. Run `helm upgrade` with `--timeout 10m` or more. If you use KMS auto-unseal, keep `openbao.init.enabled=false`; the unseal CronJob is not needed then.
 
 #### OIDC client secret is required
 
@@ -297,9 +297,12 @@ Quick checklist for an existing release:
 
 - **Old behaviour:** the `external-secrets` sub-chart only reads values under its own name, so the old `eso.installCRDs` was never read. The ESO CRDs were always installed without `helm.sh/resource-policy: keep`, so `helm uninstall` deleted them and, with them, every ExternalSecret, SecretStore, ClusterSecretStore and PushSecret in the cluster.
 - **New behaviour:** the chart sets `external-secrets.crds.annotations` to `helm.sh/resource-policy: keep`, so `helm uninstall` leaves the ESO CRDs and every custom resource of those kinds in the cluster. To remove them, follow [Uninstalling]({{< ref "../installation/#uninstalling" >}}).
-- **Values:** `eso.installCRDs` is removed and a leftover value **fails the render** with a message naming `external-secrets.installCRDs`. Set `external-secrets.installCRDs` instead. `eso.enabled` stays: it is the switch for the bundled ESO. Every other value of the ESO sub-chart goes under `external-secrets.*` (for example `external-secrets.resources`), not under `eso.*`.
+- **Values:** `eso.installCRDs` is removed. Setting it to `false` **fails the render** with a message naming `external-secrets.installCRDs`; `true` is accepted, because it is what the sub-chart does anyway and `helm upgrade --reuse-values` carries it over from the previous release. Set `external-secrets.installCRDs` instead. `eso.enabled` stays: it is the switch for the bundled ESO. Every other value of the ESO sub-chart goes under `external-secrets.*` (for example `external-secrets.resources`), not under `eso.*`.
 - **Resources:** the three bundled ESO Deployments (controller, webhook, cert controller) now request `10m` CPU and `32Mi` memory, with no limits. Override them under `external-secrets.resources`, `external-secrets.webhook.resources` and `external-secrets.certController.resources`.
 - **Existing releases:** the annotation is added to the CRDs on the next `helm upgrade`. Until then, an uninstall still deletes them.
+- **Two steps if you manage the CRDs yourself:** do not set `external-secrets.installCRDs=false` in the same upgrade that first installs this version. Helm then removes the CRDs of the older release, and every ExternalSecret, SecretStore, ClusterSecretStore and PushSecret goes with them. Upgrade once with `external-secrets.installCRDs=true` (the default), then set it to `false` in a later upgrade.
+- **Reinstalling:** the kept CRDs still name the release that installed them. Installing again with the same release name and namespace works and Helm adopts them. Installing under a different release name or namespace is refused with `invalid ownership metadata` until you delete the CRDs, as described in [Uninstalling]({{< ref "../installation/#uninstalling" >}}).
+- **Before `helm uninstall`:** delete your ExternalSecrets while ESO still runs. They carry a finalizer that only the ESO controller clears, so deleting a namespace that still holds one, after the uninstall, hangs.
 
 #### OpenBao Dex discovery with a private CA
 
@@ -308,10 +311,11 @@ Quick checklist for an existing release:
 #### OpenBao init Job is bounded and the unseal CronJob is on by default (action required)
 
 - **Who is affected:** installs that let the chart initialise OpenBao (`openbao.enabled=true`, `openbao.init.enabled=true`, not dev mode).
-- **Unseal CronJob on by default:** `openbao.init.unsealCronJob.enabled` now defaults to `true`, so the chart renders the CronJob and the read-only Role that lets it read the unseal-keys Secret. The OpenBao StatefulSet uses the `OnDelete` update strategy and a Shamir-sealed node comes back sealed, so a restarted Raft node used to stay sealed until the next `helm upgrade`. The CronJob (schedule `*/5 * * * *` by default) unseals it. If you use KMS auto-unseal, set `openbao.init.unsealCronJob.enabled=false` (and `openbao.init.enabled=false`, as before). It is never rendered in dev mode.
+- **Unseal CronJob on by default:** `openbao.init.unsealCronJob.enabled` now defaults to `true`, so the chart renders the CronJob and the read-only Role that lets it read the unseal-keys Secret. The OpenBao StatefulSet uses the `OnDelete` update strategy and a Shamir-sealed node comes back sealed, so a restarted Raft node used to stay sealed until the next `helm upgrade`. The CronJob (schedule `*/5 * * * *` by default) unseals it. It is not needed with KMS auto-unseal (use `openbao.init.enabled=false`, as before; the CronJob is not rendered then). It is never rendered in dev mode.
 - **The init Job fails instead of hanging:** it runs once (`backoffLimit: 0`) with a 10 minute deadline (`activeDeadlineSeconds: 600`), and every wait inside it has its own limit. Run `helm install` and `helm upgrade` with `--timeout 10m` or more, because the hook is part of the Helm operation and a shorter timeout can end the operation before the Job finishes or reports its error.
 - **It refuses to overwrite unseal keys:** if OpenBao is not initialised but the unseal-keys Secret already holds key shares, the Job stops and does not initialise. If OpenBao is initialised but the Secret is missing or holds no shares, the Job stops with restore instructions. Both messages and their recovery steps are in [Troubleshooting → OpenBao Issues]({{< ref "../troubleshooting/#openbao-init-job-fails-error-lines" >}}).
 - **Root token:** it is now revoked after every first initialisation, including when the Kubernetes auth bootstrap is off. A failed bootstrap step still stops the Job without revoking it, so you can finish by hand.
+- **Order inside the Job:** it unseals node 0, waits for it to be active, bootstraps Kubernetes auth and revokes the root token, and only then unseals the other nodes. The token exists only in the Job, so a slow or stuck node no longer leaves it unrevoked. If a later node fails to unseal, the Job exits non-zero with the bootstrap already done; the next run, or the unseal CronJob, unseals the rest from the stored shares.
 - **Rollback:** set `openbao.init.unsealCronJob.enabled=false` to return to unsealing on `helm upgrade` only.
 
 #### NetworkPolicies for Dex and OpenBao are on by default (action required)
