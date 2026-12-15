@@ -1,14 +1,33 @@
 {{$searchOptions := $.Param "searchOptions"}}
 
 var searchModule = (function() {
-  var getSearchOptions = function(searchResultsBox) {
+  var getSearchOptions = function(searchField, searchResultsBox) {
     var searchFirstRun = true;
+    var searchError = searchResultsBox.querySelector('.search-error');
+    var searchResults = searchResultsBox.querySelector('.search-results');
+    searchResults.hidden = true;
+    var searchClient = algoliasearch(
+      '{{$searchOptions.appId}}',
+      '{{$searchOptions.searchKey}}'
+    );
+    var requestSearch = searchClient.search.bind(searchClient);
+
+    searchClient.search = function(requests) {
+      var query = searchField.value;
+      return requestSearch(requests).catch(function(error) {
+        if (searchField.value === query && query) {
+          searchError.textContent = 'Search is unavailable. Please try again.';
+          searchError.hidden = false;
+          searchResults.hidden = true;
+          searchResultsBox.setAttribute('aria-busy', 'false');
+          searchResultsBox.classList.remove('search-results-box--hide');
+        }
+        throw error;
+      });
+    };
 
     var options = {
-      searchClient: algoliasearch(
-        '{{$searchOptions.appId}}',
-        '{{$searchOptions.searchKey}}'
-      ),
+      searchClient: searchClient,
       indexName: '{{$searchOptions.indexName}}',
       searchFunction: function(helper) {
         if (searchFirstRun) {
@@ -16,9 +35,17 @@ var searchModule = (function() {
           return;
         }
 
-        helper.state.query
-          ? searchResultsBox.classList.remove('search-results-box--hide')
-          : searchResultsBox.classList.add('search-results-box--hide');
+        var query = helper.state.query;
+        searchResultsBox.setAttribute('aria-busy', query ? 'true' : 'false');
+        if (query) {
+          searchError.textContent = 'Searching...';
+          searchError.hidden = !searchResults.hidden;
+          searchResultsBox.classList.remove('search-results-box--hide');
+        } else {
+          searchError.hidden = true;
+          searchResults.hidden = true;
+          searchResultsBox.classList.add('search-results-box--hide');
+        }
 
         helper.search();
       }
@@ -34,17 +61,34 @@ var searchModule = (function() {
           renderOptions.refine(event.target.value);
         });
 
-        clearButton.addEventListener('click', renderOptions.clear);
+        clearButton.addEventListener('click', function() {
+          searchField.value = '';
+          clearButton.hidden = true;
+          renderOptions.clear();
+          searchField.focus();
+        });
       }
 
       searchField.value = renderOptions.query;
+      clearButton.hidden = !renderOptions.query;
     };
 
     return instantsearch.connectors.connectSearchBox(renderSearchBox);
   }
 
   var initSearchProvider = function(searchField, searchResultsBox, clearButton) {
-    var search = instantsearch(getSearchOptions(searchResultsBox));
+    var search = instantsearch(getSearchOptions(searchField, searchResultsBox));
+
+    search.on('error', function(error) {
+      console.error('Search request failed:', error);
+    });
+    search.on('render', function() {
+      if (search.helper.lastResults && search.helper.lastResults.query === searchField.value) {
+        searchResultsBox.querySelector('.search-error').hidden = true;
+        searchResultsBox.querySelector('.search-results').hidden = !searchField.value;
+        searchResultsBox.setAttribute('aria-busy', 'false');
+      }
+    });
 
     var filterSection = searchField.dataset.filter;
 
@@ -75,61 +119,91 @@ var searchModule = (function() {
 
   var initSearch = function() {
     var searchBox = document.querySelector('.search-box');
-    var searchField, searchResultsBox, searchResults, clearButton;
+    var searchField, searchResultsBox, searchResults, clearButton, trigger, dialog;
+    var closing = false;
 
     if (!searchBox) return;
+    trigger = searchBox.querySelector('#search-trigger');
+    dialog = searchBox.querySelector('#search-dialog');
     searchField = searchBox.querySelector('.search-input');
     searchResultsBox = searchBox.querySelector('.search-results-box');
     searchResults = searchResultsBox.querySelector('.search-results');
     clearButton = searchBox.querySelector('.search-clear-icon');
 
-    initSearchProvider(searchField, searchResultsBox, clearButton);
+    document.body.appendChild(dialog);
 
-    document.addEventListener('keydown', function(e) {
-      searchFocus(e, searchField, searchResultsBox);
-      hitsFocus(e, searchResults);
+    if (typeof algoliasearch === 'undefined' || typeof instantsearch === 'undefined') {
+      searchResultsBox.classList.remove('search-results-box--hide');
+      searchResults.textContent = 'Search is unavailable. Please try again later.';
+      searchField.disabled = true;
+    } else {
+      initSearchProvider(searchField, searchResultsBox, clearButton);
+    }
+
+    var openSearch = function() {
+      if (closing) return;
+      if (!dialog.open) {
+        document.documentElement.classList.add('search-dialog-open');
+        dialog.showModal();
+        trigger.setAttribute('aria-expanded', 'true');
+      }
+      if (!searchField.disabled) searchField.focus();
+    };
+
+    var closeSearch = function() {
+      closing = true;
+      dialog.close();
+      document.documentElement.classList.remove('search-dialog-open');
+      trigger.setAttribute('aria-expanded', 'false');
+      closing = false;
+    };
+
+    trigger.addEventListener('focus', openSearch);
+    trigger.addEventListener('click', openSearch);
+    if (document.activeElement === trigger) openSearch();
+    dialog.addEventListener('cancel', function(event) {
+      event.preventDefault();
+      closeSearch();
+    });
+    dialog.addEventListener('click', function(event) {
+      if (event.target === dialog) closeSearch();
     });
 
-    document.addEventListener('click', function(e) {
-      if (!findAncestor(e.target, '.search-box')) {
-        searchResultsBox.classList.add('search-results-box--hide');
+    document.addEventListener('keydown', function(e) {
+      if ((e.ctrlKey || e.metaKey) && e.key === '/') {
+        e.preventDefault();
+        openSearch();
+      }
+    });
+    dialog.addEventListener('keydown', function(e) {
+      if (e.isComposing) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeSearch();
+      } else {
+        hitsFocus(e, searchField, searchResults);
       }
     });
   };
 
-  var searchFocus = function(event, searchField, searchResultsBox) {
-    if (event.ctrlKey && event.key === '/') {
-      event.preventDefault();
-      searchField.focus();
-    }
-    if (event.key === 'Escape') {
-      searchField.blur();
-      searchResultsBox.classList.add('search-results-box--hide');
-    }
-  };
-
-  var hitsFocus = function(event, searchResults) {
+  var hitsFocus = function(event, searchField, searchResults) {
     var searchLinks = searchResults.querySelectorAll('a');
     var focusLinks = [].slice.call(searchLinks);
     var index = focusLinks.indexOf(document.activeElement);
-    var nextIndex = 0;
+    if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+        searchResults.hidden || searchResults.parentElement.getAttribute('aria-busy') === 'true' || !searchLinks.length ||
+        searchResults.parentElement.classList.contains('search-results-box--hide')) return;
 
-    if (!searchLinks.length) return;
-
-    if (event.keyCode === 38) {
+    if (event.key === 'ArrowUp' && index !== -1) {
       event.preventDefault();
-      nextIndex = index > 0 ? index - 1 : 0;
-      searchLinks[nextIndex].focus();
-    } else if (event.keyCode === 40) {
+      (index > 0 ? searchLinks[index - 1] : searchField).focus();
+    } else if (event.key === 'ArrowDown' && (index !== -1 || document.activeElement === searchField)) {
       event.preventDefault();
-      nextIndex = index + 1 < focusLinks.length ? index + 1 : index;
-      searchLinks[nextIndex].focus();
+      searchLinks[Math.min(index + 1, searchLinks.length - 1)].focus();
+    } else if (event.key === 'Enter' && document.activeElement === searchField) {
+      event.preventDefault();
+      searchLinks[0].click();
     }
-  };
-
-  var findAncestor = function(el, sel) {
-    while ((el = el.parentElement) && !((el.matches || el.matchesSelector).call(el,sel)));
-    return el;
   };
 
   return {

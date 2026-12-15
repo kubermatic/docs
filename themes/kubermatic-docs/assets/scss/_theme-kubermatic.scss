@@ -117,10 +117,10 @@ a:hover {
     background: var(--MENU-SECTIONS-ACTIVE-BG-color);
 }
 
-.search-box label, .search-box span{
+.search-box label {
     color: var(--MENU-SEARCH-BOX-ICONS-color);
 }
-.search-box input {
+.search-box input, .search-dialog input {
     display: inline-block;
     width: 100%;
     height: auto;
@@ -137,33 +137,68 @@ a:hover {
         border-color: var(--MAIN-ACCENT-color);
     }
 }
-.search-box input::-webkit-input-placeholder {
-    color: var(--GRAY2-color);
+.search-box input, .search-dialog input {
+    @each $placeholder in '::-webkit-input-placeholder', '::-moz-placeholder', ':-moz-placeholder', ':-ms-input-placeholder' {
+        &#{$placeholder} {
+            color: var(--GRAY2-color);
+        }
+    }
 }
-.search-box input::-moz-placeholder {
-    color: var(--GRAY2-color);
+.search-dialog {
+    --search-dialog-top: 5.375rem;
+    position: fixed;
+    top: var(--search-dialog-top);
+    left: 0;
+    right: 0;
+    bottom: auto;
+    box-sizing: border-box;
+    width: calc(100vw - 2rem);
+    max-width: 700px;
+    max-height: calc(100vh - var(--search-dialog-top) - 1rem);
+    max-height: calc(100dvh - var(--search-dialog-top) - 1rem);
+    padding: 0;
+    margin: 0 auto;
+    border: 0;
+    border-radius: 4px;
+    background: var(--WHITE-color);
+    box-shadow: 0 8px 30px rgba(0, 17, 40, .2);
+    overflow: hidden;
+    color: var(--MAIN-TEXT-color);
+    text-align: left;
+    &::backdrop {
+        background: rgba(0, 17, 40, .22);
+    }
 }
-.search-box input:-moz-placeholder {
-    color: var(--GRAY2-color);
+.search-dialog-controls {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
 }
-.search-box input:-ms-input-placeholder {
-    color: var(--GRAY2-color);
+.search-field {
+    position: relative;
+    flex: 1;
+    min-width: 0;
 }
-.search-box span:hover {
-    color: var(--MENU-SEARCH-BOX-ICONS-color);
-    opacity: 1;
+.search-dialog .search-field input {
+    padding-left: 35px;
+    padding-right: 40px;
+    &:focus {
+        border-color: var(--MAIN-ACCENT-color);
+        outline: 2px solid var(--MAIN-ACCENT-color);
+        outline-offset: -2px;
+    }
+    &::-webkit-search-cancel-button {
+        display: none;
+    }
 }
 .search-results-box {
-    position: absolute;
-    left: 0;
-    top: 100%;
     width: 100%;
-    max-height: 450px;
+    max-height: calc(100vh - var(--search-dialog-top) - 7rem);
+    max-height: calc(100dvh - var(--search-dialog-top) - 7rem);
     box-sizing: border-box;
     background-color: #fff;
-    box-shadow: 0 4px 10px rgba(103,107,109,.25);
     overflow-y: auto;
-    z-index: 900;
+    margin-top: .75rem;
     &--hide {
         display: none;
     }
@@ -183,6 +218,7 @@ a:hover {
     }
 }
 .search-icon {
+    color: var(--MENU-SEARCH-BOX-ICONS-color);
     display: inline-block;
     position: absolute;
     top: 50%;
@@ -196,12 +232,23 @@ a:hover {
 .search-clear-icon {
     position: absolute;
     top: 50%;
-    right: 10px;
-    width: 10px;
-    height: 16px;
-    margin-top: -8px;
-    opacity: 0.5;
+    right: 4px;
+    width: 36px;
+    height: 36px;
+    padding: 10px;
+    transform: translateY(-50%);
+    border: 0;
+    background: transparent;
+    color: var(--MENU-SEARCH-BOX-ICONS-color);
     cursor: pointer;
+    &:hover {
+        color: var(--MAIN-TEXT-color);
+    }
+    svg {
+        display: block;
+        height: 100%;
+        margin: auto;
+    }
 }
 .search-results-item {
     display: block;
@@ -854,6 +901,11 @@ pre .copy-to-clipboard {
 }
 
 @media only all and (max-width: 47.938em) {
+    html.search-dialog-open {
+        overflow-x: hidden;
+        overflow-x: clip;
+    }
+
     #body {
         margin-left: 0;
     }
@@ -880,6 +932,10 @@ pre .copy-to-clipboard {
 }
 
 @media only all and (max-width: 45em) {
+    .search-dialog {
+        --search-dialog-top: 4.125rem;
+    }
+
     #body {
         margin-top: 3.125rem;
     }
