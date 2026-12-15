@@ -27,7 +27,9 @@ Running `kubermatic-virtualization install` command launches an interactive term
 
 ![Welcome Page](./assets/0-welcome-page.png)
 
-Navigate through the installer using the controls displayed in the bottom help bar. Each screen provides detailed explanations and validation for required inputs.
+The line at the bottom of every screen shows the keys that work there. Each question has an explanation next to it, and answers are checked before you can continue.
+
+The terminal needs at least 80 columns and 24 rows. From 102 columns on, the installer also shows the list of steps.
 
 ---
 
@@ -37,13 +39,13 @@ Network configuration establishes the fundamental connectivity layer for your vi
 
 #### Configuration Parameters
 
-**Network CIDR**  
+**Network (CIDR)**  
 Define the IP address range and subnet mask for the virtualization network. This CIDR block determines the available address space for all workloads within the cluster.
 
-**DNS Server**  
+**DNS servers**  
 Specify the DNS resolver address for name resolution services. This is critical for service discovery and external connectivity.
 
-**Gateway IP**  
+**Gateway**  
 Configure the default gateway address for network routing and external communication.
 
 #### DNS Configuration Requirements
@@ -73,10 +75,10 @@ This step configures the cluster's load balancing capabilities. Kubermatic Virtu
 
 #### Configuration Options
 
-**Enable MetalLB**  
+**Install MetalLB**  
 Select this option to deploy the integrated MetalLB load balancer service.
 
-**IP Address Range**  
+**Address range**  
 When MetalLB is enabled, specify a dedicated IP range for load balancer address allocation. This range must be:
 
 - Routable within your network infrastructure
@@ -105,9 +107,9 @@ Node configuration defines the cluster topology and establishes secure communica
 
 Specify the following node configuration for your Kubermatic Virtualization cluster:
 
-* **Total number of nodes**: The overall number of machines in the cluster.
-* **Number of control plane nodes**: The number of dedicated master (control plane) nodes. This value must be less than or equal to the total number of nodes and is typically set to 1, 3, or 5 for high availability.
-* **API endpoint(s) (optional)**: A comma-separated list of external IP addresses or hostnames that clients will use to access the Kubernetes API server. If omitted, the installer will derive a suitable endpoint automatically.
+* **Machines**: The overall number of machines in the cluster.
+* **Control planes**: The number of dedicated master (control plane) nodes. This value must be less than or equal to the total number of nodes and is typically set to 1, 3, or 5 for high availability.
+* **API endpoint (optional)**: A comma-separated list of external IP addresses or hostnames that clients will use to access the Kubernetes API server. If omitted, the address of the first control plane is used.
 
 This configuration directly influences your cluster’s capacity, fault tolerance, and scalability.
 
@@ -117,21 +119,21 @@ This configuration directly influences your cluster’s capacity, fault toleranc
 
 For each node in the cluster, provide the following authentication and connectivity information:
 
-**Node IP Address**  
+**Address**  
 The static IPv4 address assigned to the node. Ensure addresses are:
 
 - Statically assigned (DHCP reservations are not recommended)
 - Accessible from the installer host
 - Within the appropriate network segment
 
-**SSH Username**  
+**SSH user**  
 The username with administrative privileges on the target node. This account must have:
 
 - Sudo or root access
 - Permission to install software packages
 - Ability to modify system configurations
 
-**SSH Private Key Path**  
+**SSH key file**  
 The filesystem path to the SSH private key file used for passwordless authentication. Verify:
 
 - Key file permissions are set correctly (typically `600`)
