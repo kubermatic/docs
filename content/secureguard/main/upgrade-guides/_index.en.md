@@ -314,6 +314,28 @@ Quick checklist for an existing release:
 - **Root token:** it is now revoked after every first initialisation, including when the Kubernetes auth bootstrap is off. A failed bootstrap step still stops the Job without revoking it, so you can finish by hand.
 - **Rollback:** set `openbao.init.unsealCronJob.enabled=false` to return to unsealing on `helm upgrade` only.
 
+#### NetworkPolicies for Dex and OpenBao are on by default (action required)
+
+- **Who is affected:** installs with the bundled OpenBao or Dex, on a CNI plugin that enforces NetworkPolicy. On a CNI that does not, nothing changes.
+- **What changed:** the chart now creates an ingress-only NetworkPolicy for OpenBao and one for Dex, even with `networkPolicy.enabled=false`. OpenBao accepts connections only from its own servers, the chart's init, config and unseal pods, the `helm test` pod and External Secrets Operator controllers. Dex accepts only its HTTP port 5556. See [Security Hardening → Network Policies]({{< ref "../security-hardening/#network-policies" >}}).
+- **What breaks:** any other client of OpenBao (Reloader, Prometheus, an ESO whose pods do not carry the `app.kubernetes.io/name: external-secrets` label) and any scrape of Dex's metrics port 5558.
+- **Fix:** add the client under `networkPolicy.openbao.extraIngress` or `networkPolicy.dex.extraIngress` before you upgrade. To roll back, set `networkPolicy.openbao.enabled=false` and `networkPolicy.dex.enabled=false`.
+- **Also:** with `networkPolicy.enabled=true`, the dashboard policy now allows egress to the in-cluster Dex. Before, an enforcing CNI blocked it and sign-in failed.
+
+#### Dex runs as a non-root user; more default resource requests and a proxy liveness probe
+
+- **Dex:** the Dex pod runs as user and group `1001` with `runAsNonRoot`, the `RuntimeDefault` seccomp profile, no privilege escalation and all capabilities dropped. UID `1001` is the user of the upstream Dex image. **If you mirror Dex under another user, set `dex.podSecurityContext.runAsUser` and `runAsGroup` to match,** or the pod does not start. Dex also requests `10m` CPU and `64Mi` memory with a `256Mi` memory limit (no CPU limit). Override them under `dex.resources`.
+- **Reloader** requests `10m` CPU and `32Mi` memory, with no limits (`reloader.resources`).
+- **Dashboard and proxy:** new `dashboard.resources` and `proxy.resources`. Empty, the shared `resources` still applies; a value replaces it instead of merging with it.
+- **Proxy liveness probe:** the proxy now restarts when `/healthz` stops answering (`proxy.livenessProbe`; set it to `{}` to turn it off). `/healthz` does not depend on Dex or the Kubernetes API, so an outage of either does not restart the proxy.
+- **CRD install hook:** the pre-install Job now has a 600 second deadline (`activeDeadlineSeconds`), requests `10m` CPU and `64Mi` memory (`crds.resources`), and a failed run stays for 24 hours so you can read its log.
+
+#### Narrower chart permissions for federation and the SG Agent
+
+- **Federation:** the `<release>-federation` Role, which lets the broker read Secrets in the release namespace, is created only for the interim Kubernetes-Secret resolver. With `federation.eso.enabled=true` the broker never reads Secrets there, so the Role and its RoleBinding are no longer rendered.
+- **SG Agent leader election:** with `sgAgent.leaderElect=true` the agent no longer holds Lease permissions in every namespace. It can create Leases and read and update only its own Lease (`sg-agent-leader.secureguard.io`) in the release namespace. No action is needed.
+- **Not changed yet:** the agent's write permissions on the roles and bindings of the ESO it manages are still broad. This is tracked in [#720](https://github.com/kubermatic/secureguard-ee/issues/720).
+
 #### SESSION_SECRET must be at least 32 bytes (action required)
 
 - **Who is affected:** anyone who sets `auth.sessionSecret` by hand, or sets `SESSION_SECRET` on the proxy directly, to a value shorter than 32 bytes. Chart-generated secrets are already 32 bytes.

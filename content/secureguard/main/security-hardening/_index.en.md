@@ -188,7 +188,25 @@ spec:
         - port: 5556
 ```
 
-The Helm chart includes a NetworkPolicy template that can be enabled via `networkPolicy.enabled: true` in your values file.
+
+### Dex and OpenBao policies (on by default)
+
+The chart also creates two ingress-only NetworkPolicies, independent of `networkPolicy.enabled`, whenever the bundled Dex or OpenBao is installed. They need a CNI plugin that enforces NetworkPolicy; on one that does not, the objects are accepted and ignored.
+
+| Component | Who may connect by default |
+|---|---|
+| OpenBao (`networkPolicy.openbao.enabled`) | Port 8200 from the SecureGuard OpenBao init, config and unseal pods, the `helm test` pod and External Secrets Operator controllers (pods labelled `app.kubernetes.io/name: external-secrets`) in the release namespace and, with the default `networkPolicy.openbao.esoNamespaceSelector: {}`, in every namespace, so the ESO that the SG Agent deploys keeps working. OpenBao's own servers also reach each other on 8200 and 8201. The proxy, agent and federation broker are not allowed. When OpenBao is exposed through `openbaoIngress` or a Gateway route, port 8200 is also open to `networkPolicy.openbao.ingressFrom`, which is any source until you set it. |
+| Dex (`networkPolicy.dex.enabled`) | Port 5556 (OIDC over HTTP) from any source, because browsers reach Dex through your Ingress or Gateway controller. Set `networkPolicy.dex.ingressFrom` to your controller to narrow it; the proxy, OpenBao (OIDC discovery) and the `helm test` pod stay allowed. Dex's gRPC (5557) and telemetry (5558) ports are closed to pods. |
+
+Both policies restrict ingress only. Egress is not restricted, because the chart cannot know your API server, KMS or identity provider addresses. Add other clients, for example Prometheus scraping Dex, under `networkPolicy.openbao.extraIngress` or `networkPolicy.dex.extraIngress` (a list of NetworkPolicy ingress rules), or turn a policy off with its `enabled: false`.
+
+{{% notice warning %}}
+The ESO rule trusts a pod label. Anyone who can create pods in a namespace that `esoNamespaceSelector` matches can give a pod the `app.kubernetes.io/name: external-secrets` label and reach OpenBao's network port. They still need a valid OpenBao token. Narrow `esoNamespaceSelector` to the namespaces where ESO runs, or set it to `null` to allow only the release namespace. For the same reason the OpenBao policy also admits unlabelled pods in the release namespace on port 8200, which the OpenBao sub-chart's own test pod needs; this adds no access that the label rule does not already give.
+{{% /notice %}}
+
+The dashboard and SG Agent policies are opt-in (`networkPolicy.enabled`). When `networkPolicy.enabled: true`, the dashboard policy also allows egress to the in-cluster Dex on port 5556, which sign-in needs.
+
+The Helm chart includes a NetworkPolicy template for the dashboard and SG Agent that can be enabled via `networkPolicy.enabled: true` in your values file.
 
 ## Container Security
 

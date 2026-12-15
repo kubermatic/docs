@@ -779,6 +779,8 @@ networkPolicy:
   # Restricts proxy egress to the Kubernetes API server and OpenBao
 ```
 
+The chart also creates ingress-only policies for the bundled Dex and OpenBao by default, independent of `networkPolicy.enabled`.
+
 For the full policy details and a custom-policy example, see [Security Hardening → Network Policies]({{< ref "../security-hardening/#network-policies" >}}).
 
 ### Resource Limits
@@ -795,7 +797,7 @@ proxy:
       cpu: 500m
       memory: 256Mi
 
-ui:
+dashboard:
   resources:
     requests:
       cpu: 50m
@@ -804,3 +806,5 @@ ui:
       cpu: 200m
       memory: 128Mi
 ```
+
+`dashboard.resources` and `proxy.resources` replace the shared top-level `resources` for their container when set; they are not merged with it. The chart also sets defaults for Dex (`dex.resources`), Reloader (`reloader.resources`) and the CRD install hook (`crds.resources`); see [Upgrade Guides]({{< ref "../upgrade-guides/" >}}).

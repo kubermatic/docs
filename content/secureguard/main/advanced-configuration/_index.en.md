@@ -124,7 +124,8 @@ subjects:
 | `external-secrets.io` | `externalsecrets`, `secretstores`, `clustersecretstores`, `pushsecrets` | all |
 | `reloader.external-secrets.io` | `configs` | all |
 | `apps` | `deployments` (trimmed to Reloader activity) | all |
-| `deploy.secureguard.io` | `esoversions`, `esodeployments` | Enterprise |
+| `deploy.secureguard.io` | `esoversions` | all |
+| `deploy.secureguard.io` | `esodeployments` | Enterprise |
 | `agent.secureguard.io` | `sgagents` | Enterprise |
 | `federation.secureguard.io` | `federationservers`, `federationauthorizations` | Enterprise Advanced |
 | `authorization.k8s.io` | `selfsubjectaccessreviews` (`create`; allowed to every authenticated user by default) | all |
