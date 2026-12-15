@@ -150,8 +150,18 @@ The `secureguard-agent` account holds the controller/deployer permissions (SGAge
 
 The agent may bind the three ClusterRoles the chart creates for it (for External Secrets Operator, its leader election and Reloader), but not any other role. A ValidatingAdmissionPolicy (`sgAgent.bindingPolicy.enabled`, on by default when `sgAgent.enabled=true`) also limits who those roles can be bound to. For requests from the agent's own service account, a RoleBinding or ClusterRoleBinding must name one of the three roles and only ServiceAccount subjects: `external-secrets` for the two ESO roles and `reloader-*` for the Reloader role. Anything else is denied. Requests from other users are not checked. The policy needs Kubernetes 1.30 or later, the chart's minimum; set `sgAgent.bindingPolicy.enabled=false` only if your cluster rejects the object.
 
-{{% notice note %}}
-This limits who can receive the roles, not where the agent can write: it can still create Deployments and ServiceAccounts in any namespace, because the namespaces ESO runs in come from the ESODeployments. Narrowing those verbs is planned and tracked in kubermatic/secureguard-ee#720.
+#### Limits on the SG Agent's Deployments and ServiceAccounts
+
+The agent creates, updates and deletes Deployments and ServiceAccounts in the namespaces where ESO and Reloader run. Those namespaces come from the ESODeployments, so the chart cannot list them. A second ValidatingAdmissionPolicy (`sgAgent.writePolicy.enabled`, on by default when `sgAgent.enabled=true`) limits what the agent may write there. For requests from the agent's own service account:
+
+- A ServiceAccount must be named `external-secrets` or `reloader-*`, and a Deployment must run as one of those accounts.
+- Every object it writes must carry the label `app.kubernetes.io/managed-by=sg-agent`.
+- It may only update or delete an object that already carries that label, so it cannot take over or remove workloads it did not create.
+
+Requests from other users are not checked, and the policy covers the management cluster only, not the accounts the agent uses on registered clusters. The agent can still create labelled objects in any namespace. The policy needs Kubernetes 1.30 or later; set `sgAgent.writePolicy.enabled=false` only if your cluster rejects the object. This is tracked in kubermatic/secureguard-ee#720.
+
+{{% notice warning %}}
+When you upgrade, a Deployment or ServiceAccount that an older agent created without the `app.kubernetes.io/managed-by=sg-agent` label can no longer be updated or deleted by the agent, so the ESODeployment that owns it cannot reconcile. Before the upgrade, list them with `kubectl get deployments,serviceaccounts --all-namespaces -l '!app.kubernetes.io/managed-by'` filtered to the `external-secrets` and `reloader-*` names, and label the ones the agent created with `kubectl label`. Or set `sgAgent.writePolicy.enabled=false` for the upgrade and turn it on afterwards.
 {{% /notice %}}
 
 ### Namespace-Scoped Access
