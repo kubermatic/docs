@@ -102,6 +102,7 @@ Managing a distributed secret synchronization engine involves dealing with netwo
   - `the unseal key shares could not be stored in Secret '<name>'.` OpenBao is initialised but its shares existed only in the Job, so they are lost. Delete the OpenBao data volumes and reinstall.
   - `OpenBao node <n> is still sealed; check its log, then rerun with 'helm upgrade'.` Check the pod log, then run `helm upgrade` again.
   - `the root token could not be revoked; it does not expire.` Generate a root token with `bao operator generate-root`, find the other root token with `bao list auth/token/accessors` and revoke it with `bao token revoke -accessor`.
+  - `could not write ... the Kubernetes-auth bootstrap is incomplete.` The Job stopped before the revoke. The root token existed only in the Job, so nobody can use it, but it is still valid and does not expire. Generate a root token with `bao operator generate-root`, write the object by hand, find the orphaned root token with `bao list auth/token/accessors` and revoke it with `bao token revoke -accessor`. The other nodes are unsealed by the next run or the unseal CronJob.
   - `timed out waiting for ...` OpenBao or the Kubernetes API did not answer in time; check the OpenBao pods and rerun the upgrade.
 - **Unseal CronJob failing**: a run exits non-zero and logs `OpenBao node <n> is still sealed; check its log.` or `could not read Secret '<name>'.`; check the node log and that the keys Secret exists. Runs do not overlap and each stops after 4 minutes.
 
