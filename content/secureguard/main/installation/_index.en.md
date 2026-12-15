@@ -547,6 +547,14 @@ helm uninstall secureguard --namespace secureguard-system
 kubectl get crds -o name | grep '\.external-secrets\.io$' | xargs kubectl delete
 ```
 
+On Enterprise installs, delete the ESODeployments after the ExternalSecrets and before `helm uninstall`, while the SG Agent still runs. If you ran `helm uninstall` first, an ESODeployment can keep the finalizer `agent.secureguard.io/cleanup`, because the SG Agent that removes it is already gone. Remove it by hand so the namespace and the SecureGuard CRDs can be deleted:
+
+```bash
+kubectl patch esodeployment <name> --namespace <namespace> --type merge --patch '{"metadata":{"finalizers":null}}'
+```
+
+This skips the cleanup of the ESO objects the agent created for that ESODeployment, so delete them yourself if the cluster stays in use.
+
 Set `external-secrets.installCRDs=false` if you manage the CRDs yourself, but not in the same upgrade that first installs a chart version with the kept CRDs: upgrade once with `true`, then switch, or Helm deletes the CRDs of the older release and every object of those kinds with them. The old key `eso.installCRDs` was never read; setting it to `false` now fails the render.
 
 The kept CRDs still name the release that installed them. Reinstalling with the same release name and namespace works and Helm adopts them; installing under a different release name or namespace is refused with `invalid ownership metadata` until you delete the CRDs as shown above.

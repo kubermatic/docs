@@ -146,6 +146,14 @@ The `secureguard-agent` account holds the controller/deployer permissions (SGAge
 **Note on impersonation rights:** `impersonate` on `users`/`groups` is a powerful grant — anyone able to use the proxy SA token can act as any user. Protect the proxy pod/SA token accordingly (no token mounting for other workloads, restricted node access), and prefer constraining impersonation to specific users/groups via a `resourceNames` allowlist if your user set is bounded.
 {{% /notice %}}
 
+#### Limits on the SG Agent's role bindings
+
+The agent may bind the three ClusterRoles the chart creates for it (for External Secrets Operator, its leader election and Reloader), but not any other role. A ValidatingAdmissionPolicy (`sgAgent.bindingPolicy.enabled`, on by default when `sgAgent.enabled=true`) also limits who those roles can be bound to. For requests from the agent's own service account, a RoleBinding or ClusterRoleBinding must name one of the three roles and only ServiceAccount subjects: `external-secrets` for the two ESO roles and `reloader-*` for the Reloader role. Anything else is denied. Requests from other users are not checked. The policy needs Kubernetes 1.30 or later, the chart's minimum; set `sgAgent.bindingPolicy.enabled=false` only if your cluster rejects the object.
+
+{{% notice note %}}
+This limits who can receive the roles, not where the agent can write: it can still create Deployments and ServiceAccounts in any namespace, because the namespaces ESO runs in come from the ESODeployments. Narrowing those verbs is planned and tracked in kubermatic/secureguard-ee#720.
+{{% /notice %}}
+
 ### Namespace-Scoped Access
 
 For multi-tenant environments, consider using namespaced Roles instead of ClusterRoles to restrict which namespaces the dashboard can access.
