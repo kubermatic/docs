@@ -16,7 +16,7 @@ OCI-based Helm charts do not require `helm repo add` or `helm repo update`. Simp
 {{% /notice %}}
 
 1. **Review the Release Notes** published with each chart release on the [Kubermatic Quay.io registry](https://quay.io/repository/kubermatic/helm-charts) and in the SecureGuard changelog for any breaking changes or manual migration steps.
-2. **Take an OpenBao snapshot** (see below) — this is mandatory, not optional, if you run the bundled OpenBao. Also read the [secure-defaults notes](#releases-after-090--secure-chart-defaults-action-required) below: some upgrades now fail until you set new values.
+2. **Take an OpenBao snapshot** (see below) — this is mandatory, not optional, if you run the bundled OpenBao. Also read the [secure-defaults notes](#0100--secure-chart-defaults-action-required) below: some upgrades now fail until you set new values.
 3. **Execute the Upgrade**, passing your own values file (for example the `values-secureguard.yaml` from the [production install example]({{< ref "../installation/#production-install-example" >}})) to preserve your HA, ingress, and IDP configurations. The chart does not ship a `values-production.yaml`.
    ```bash
    helm upgrade secureguard oci://quay.io/kubermatic/helm-charts/secureguard \
@@ -140,45 +140,9 @@ The SG Agent Controller (`agent/`) is a Go controller-runtime binary deployed as
 
 Always check the release notes of the exact chart version you are moving to.
 
-### Releases after 0.9.0 — sign-out, Dex restart, service accounts and PodDisruptionBudget (action required)
+### 0.10.0 — secure chart defaults (action required)
 
-- **Sign-out is a `POST` (action required).** `GET /api/auth/logout` now answers
-  `405`. Sign-out is `POST /api/auth/logout` with the session's CSRF token in
-  `X-CSRF-Token`, so another site can no longer sign users out. The dashboard is
-  updated; anything else that called the `GET` must switch to the `POST` (see
-  [API Reference → Authentication Endpoints]({{< ref "../api-reference/#authentication-endpoints" >}})).
-- **Optional session cookie encryption.** `auth.sessionEncryptionKey`
-  (`SESSION_ENCRYPTION_KEY`, exactly 32 bytes) also encrypts the session cookie.
-  It is off by default. Setting, changing or removing it signs everyone out when
-  the proxy restarts; with more than one replica, restart all replicas together,
-  or users can be signed out more than once during the rollout.
-- **`serviceAccount.create=false` applies to the proxy only (action required).**
-  Before, `false` also removed the SG Agent and federation broker accounts and
-  their RBAC, while their pods still ran as the given account. Now both always
-  run as the chart's own ServiceAccounts, with their ClusterRoles and bindings:
-  the user who runs `helm upgrade` must be allowed to create ClusterRoles and
-  ClusterRoleBindings when the SG Agent or the broker is enabled, and
-  `serviceAccount.annotations` (for example a cloud IAM role) do not reach the
-  broker's account (see [Installation → RBAC]({{< ref "../installation/#rbac" >}})).
-- **A Dex that does not become ready fails the upgrade.** After every
-  `helm upgrade` the chart restarts Dex and waits up to 180 seconds for it. An
-  upgrade used to pass when Dex never became ready; now it fails. The restart no
-  longer runs on a first install.
-- **PodDisruptionBudget default.** With `podDisruptionBudget.enabled` and no field
-  set, the PDB is now `maxUnavailable: 1` (was `minAvailable: 1`, which blocked
-  node drains with one replica). Setting both fields fails the render. With
-  `--reuse-values`, Helm keeps the old default `minAvailable: 1`; to use
-  `maxUnavailable` instead, also set `podDisruptionBudget.minAvailable=null`.
-- **Pull Secret copy after a failed install.** With `imagePullSecret.create=true`,
-  the chart gives the CRD install hook a short-lived copy of the pull Secret,
-  named after it with `-hook` at the end, and deletes it once the hooks succeed.
-  After a failed install or upgrade, delete that copy if it is still there:
-  Helm 3.19 and later remove it when the CRD install Job fails, older versions
-  do not, and `helm uninstall` never does.
-
-### Releases after 0.9.0 — secure chart defaults (action required)
-
-These changes remove insecure defaults from the chart. Several make `helm install` or `helm upgrade` **fail** until you set a value, so read this section **before** you upgrade, and run the upgrade against a non-production copy first. The release notes of the chart version you move to state which of these it contains.
+These changes remove insecure defaults from the chart. Several make `helm install` or `helm upgrade` **fail** until you set a value, so read this section **before** you upgrade, and run the upgrade against a non-production copy first. All of them ship in 0.10.0; also read the [other 0.10.0 changes](#0100--sign-out-dex-restart-service-accounts-and-poddisruptionbudget-action-required) below.
 
 Quick checklist for an existing release:
 
@@ -369,6 +333,42 @@ Quick checklist for an existing release:
 
 - **Sessions:** the proxy now rejects session cookies signed more than 8 hours ago (they previously stayed valid for 30 days on the server side). Users signed in for longer sign in again after the upgrade. The age does not slide, and signing out still cannot revoke a copied cookie inside the 8 hours, see [Security Hardening → Session Security]({{< ref "../security-hardening/#session-security" >}}).
 - **Dex client id:** the chart now adds the redirect URIs and the client secret to the Dex static client whose `id` equals `auth.oidc.clientId` (default `secureguard`), not only to a client literally named `secureguard`. Default installs render as before; if you set a different `auth.oidc.clientId`, make sure a static client with that id exists.
+
+### 0.10.0 — sign-out, Dex restart, service accounts and PodDisruptionBudget (action required)
+
+- **Sign-out is a `POST` (action required).** `GET /api/auth/logout` now answers
+  `405`. Sign-out is `POST /api/auth/logout` with the session's CSRF token in
+  `X-CSRF-Token`, so another site can no longer sign users out. The dashboard is
+  updated; anything else that called the `GET` must switch to the `POST` (see
+  [API Reference → Authentication Endpoints]({{< ref "../api-reference/#authentication-endpoints" >}})).
+- **Optional session cookie encryption.** `auth.sessionEncryptionKey`
+  (`SESSION_ENCRYPTION_KEY`, exactly 32 bytes) also encrypts the session cookie.
+  It is off by default. Setting, changing or removing it signs everyone out when
+  the proxy restarts; with more than one replica, restart all replicas together,
+  or users can be signed out more than once during the rollout.
+- **`serviceAccount.create=false` applies to the proxy only (action required).**
+  Before, `false` also removed the SG Agent and federation broker accounts and
+  their RBAC, while their pods still ran as the given account. Now both always
+  run as the chart's own ServiceAccounts, with their ClusterRoles and bindings:
+  the user who runs `helm upgrade` must be allowed to create ClusterRoles and
+  ClusterRoleBindings when the SG Agent or the broker is enabled, and
+  `serviceAccount.annotations` (for example a cloud IAM role) do not reach the
+  broker's account (see [Installation → RBAC]({{< ref "../installation/#rbac" >}})).
+- **A Dex that does not become ready fails the upgrade.** After every
+  `helm upgrade` the chart restarts Dex and waits up to 180 seconds for it. An
+  upgrade used to pass when Dex never became ready; now it fails. The restart no
+  longer runs on a first install.
+- **PodDisruptionBudget default.** With `podDisruptionBudget.enabled` and no field
+  set, the PDB is now `maxUnavailable: 1` (was `minAvailable: 1`, which blocked
+  node drains with one replica). Setting both fields fails the render. With
+  `--reuse-values`, Helm keeps the old default `minAvailable: 1`; to use
+  `maxUnavailable` instead, also set `podDisruptionBudget.minAvailable=null`.
+- **Pull Secret copy after a failed install.** With `imagePullSecret.create=true`,
+  the chart gives the CRD install hook a short-lived copy of the pull Secret,
+  named after it with `-hook` at the end, and deletes it once the hooks succeed.
+  After a failed install or upgrade, delete that copy if it is still there:
+  Helm 3.19 and later remove it when the CRD install Job fails, older versions
+  do not, and `helm uninstall` never does.
 
 ### 0.9.0 — Federation becomes Enterprise-only, agent identity changes
 
