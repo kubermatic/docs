@@ -273,7 +273,7 @@ On upload, the proxy immediately replaces the kubeconfig's credential with a **s
 
 The Cluster Management page shows the health of all connected clusters, their environment, an **SG Agent badge** (active / stale / none) with the last heartbeat, and per-cluster actions:
 
-- **Test Connection** — Run an on-demand connectivity check against the cluster's API server.
+- **Test Connection** — Run an on-demand connectivity check against the cluster's API server. It is hidden from users the cluster says may not list its namespaces.
 - **Delete Cluster** — Deregister a cluster (with confirmation). This removes the per-cluster kubeconfig Secret from the management cluster; the **management cluster itself cannot be deleted**. Resources on the remote cluster are not touched — clean up the remote ServiceAccount manually if you're decommissioning the integration.
 
 Unhealthy clusters are flagged with the reason (unreachable, auth expired, etc.). The cluster detail page additionally shows the SG Agent's status conditions and the ESODeployments targeting that cluster.

@@ -79,9 +79,13 @@ Lists all registered clusters. `status` is one of `connected`, `disconnected`, o
 
 Health-checks a specific cluster by connecting to its Kubernetes API server.
 
+Only a user who may list the cluster's namespaces gets an answer. The proxy first sends a SelfSubjectAccessReview (`list` on `namespaces`) to the cluster, impersonated as the session user. A denied review returns `403` and the cluster is not contacted further. A cluster that cannot answer the review, because it is unreachable or rejects the proxy's credential (`401`), is reported `disconnected`; a review that fails for another reason returns `502`.
+
 ```json
 { "id": "kind-secureguard", "status": "connected" }
 ```
+
+For a cluster registered through the kubeconfig upload, the body also carries `credentialRenewal`: `healthy`, `failures`, `lastSuccess` and, after a failed renewal, `error`. `error` is one of `unreachable`, `unauthorized` or `unknown`; the full error stays in the proxy log.
 
 ### `POST /api/clusters/kubeconfig`
 
@@ -180,7 +184,7 @@ All errors use a consistent JSON format:
 | Status Code | Meaning |
 |---|---|
 | `400` | Bad request (invalid input, malformed kubeconfig) |
-| `403` | Forbidden (path not in allowlist, watch/streaming request, missing or invalid CSRF token, insufficient user RBAC, or management cluster deletion) |
+| `403` | Forbidden (path not in allowlist, watch/streaming request, missing or invalid CSRF token, insufficient user RBAC, no access to the cluster on a health check, or management cluster deletion) |
 | `404` | Cluster not found |
-| `502` | Upstream failure (cluster onboarding or per-cluster Secret persistence failed, invalid cluster TLS configuration) |
+| `502` | Upstream failure (cluster onboarding or per-cluster Secret persistence failed, invalid cluster TLS configuration, or the access review of a health check failed) |
 | `503` | No clusters available |
