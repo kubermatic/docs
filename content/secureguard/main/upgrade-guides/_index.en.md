@@ -139,6 +139,42 @@ The SG Agent Controller (`agent/`) is a Go controller-runtime binary deployed as
 
 Always check the release notes of the exact chart version you are moving to.
 
+### Releases after 0.9.0 — sign-out, Dex restart, service accounts and PodDisruptionBudget (action required)
+
+- **Sign-out is a `POST` (action required).** `GET /api/auth/logout` now answers
+  `405`. Sign-out is `POST /api/auth/logout` with the session's CSRF token in
+  `X-CSRF-Token`, so another site can no longer sign users out. The dashboard is
+  updated; anything else that called the `GET` must switch to the `POST` (see
+  [API Reference → Authentication Endpoints]({{< ref "../api-reference/#authentication-endpoints" >}})).
+- **Optional session cookie encryption.** `auth.sessionEncryptionKey`
+  (`SESSION_ENCRYPTION_KEY`, exactly 32 bytes) also encrypts the session cookie.
+  It is off by default. Setting, changing or removing it signs everyone out when
+  the proxy restarts; with more than one replica, restart all replicas together,
+  or users can be signed out more than once during the rollout.
+- **`serviceAccount.create=false` applies to the proxy only (action required).**
+  Before, `false` also removed the SG Agent and federation broker accounts and
+  their RBAC, while their pods still ran as the given account. Now both always
+  run as the chart's own ServiceAccounts, with their ClusterRoles and bindings:
+  the user who runs `helm upgrade` must be allowed to create ClusterRoles and
+  ClusterRoleBindings when the SG Agent or the broker is enabled, and
+  `serviceAccount.annotations` (for example a cloud IAM role) do not reach the
+  broker's account (see [Installation → RBAC]({{< ref "../installation/#rbac" >}})).
+- **A Dex that does not become ready fails the upgrade.** After every
+  `helm upgrade` the chart restarts Dex and waits up to 180 seconds for it. An
+  upgrade used to pass when Dex never became ready; now it fails. The restart no
+  longer runs on a first install.
+- **PodDisruptionBudget default.** With `podDisruptionBudget.enabled` and no field
+  set, the PDB is now `maxUnavailable: 1` (was `minAvailable: 1`, which blocked
+  node drains with one replica). Setting both fields fails the render. With
+  `--reuse-values`, Helm keeps the old default `minAvailable: 1`; to use
+  `maxUnavailable` instead, also set `podDisruptionBudget.minAvailable=null`.
+- **Pull Secret copy after a failed install.** With `imagePullSecret.create=true`,
+  the chart gives the CRD install hook a short-lived copy of the pull Secret,
+  named after it with `-hook` at the end, and deletes it once the hooks succeed.
+  After a failed install or upgrade, delete that copy if it is still there:
+  Helm 3.19 and later remove it when the CRD install Job fails, older versions
+  do not, and `helm uninstall` never does.
+
 ### 0.9.0 — Federation becomes Enterprise-only, agent identity changes
 
 - **Federation is Enterprise-only.** The federation UI and the federation API are

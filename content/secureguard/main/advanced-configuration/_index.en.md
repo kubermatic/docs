@@ -407,6 +407,7 @@ The backend proxy is configured via environment variables. The Helm chart sets t
 | `OIDC_REDIRECT_URI` | `http://localhost:30080/api/auth/callback` | OAuth2 callback URL |
 | `DEX_PUBLIC_URL` | — | External Dex URL for browser redirects (when it differs from the in-cluster issuer URL) |
 | `SESSION_SECRET` | — (**required**) | Secret for signing session cookies. Must be stable across restarts and shared by all replicas — the proxy refuses to start without it. The Helm chart auto-generates a stable value if `auth.sessionSecret` is left empty |
+| `SESSION_ENCRYPTION_KEY` | — | Optional, exactly 32 bytes (generate with `openssl rand -base64 24`) and not the same value as `SESSION_SECRET`; the proxy refuses to start otherwise. Also encrypts the session cookie (AES-256), so the email, groups and CSRF token in it cannot be read from the cookie; unset, the cookie is signed only. It takes effect when the proxy restarts, and setting, changing or removing it signs everyone out; with more than one replica, restart all replicas together, or users can be signed out more than once while old and new pods run side by side. The Helm chart sets it from `auth.sessionEncryptionKey`, or with `auth.existingSecret` from the key named in `auth.existingSecretKeys.sessionEncryptionKey` |
 | `PORT` | `3001` | Proxy listen port |
 | `DEFAULT_CONTEXT` | current-context | Default kubeconfig context for `/api/kube/*` |
 | `POD_NAMESPACE` | `default` | Namespace watched for per-cluster kubeconfig Secrets |
@@ -480,11 +481,12 @@ serviceAccount:
 networkPolicy:
   enabled: true
 
-# Pod Disruption Budget
+# Pod Disruption Budget (with no field set: maxUnavailable: 1)
 podDisruptionBudget:
   enabled: true
-  minAvailable: 1
 ```
+
+For the PodDisruptionBudget, set at most one of `podDisruptionBudget.minAvailable` and `podDisruptionBudget.maxUnavailable` (a number, or a percentage such as `"50%"`); setting both fails the render. With neither, it allows one pod down at a time (`maxUnavailable: 1`), so a single replica can still be drained. A `minAvailable` of `replicaCount` or more (or `"100%"`), or a `maxUnavailable` of `0` (or `"0%"`), blocks every node drain; the install notes warn about it.
 
 For detailed RBAC configuration, see the [Security Hardening Guide]({{< ref "../security-hardening/" >}}).
 

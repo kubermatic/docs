@@ -493,8 +493,10 @@ The chart provisions a dedicated `ServiceAccount`, `ClusterRole`, and `ClusterRo
 ```yaml
 serviceAccount:
   create: true
-  # Set to false and provide `name` if you manage the ServiceAccount externally
+  # Set to false and provide `name` to run the proxy as a ServiceAccount you manage
 ```
+
+`serviceAccount.create` and `serviceAccount.name` apply to the proxy only. With `create: false` the chart skips the proxy's ServiceAccount and RBAC, so grant the account you name the proxy's rules yourself, including `create` on `subjectaccessreviews.authorization.k8s.io` in the Enterprise editions. The SG Agent and the federation broker always run as the chart's own ServiceAccounts, with their ClusterRoles and bindings, so the user who installs or upgrades the chart must be allowed to create ClusterRoles and ClusterRoleBindings when either is enabled. `serviceAccount.annotations` (for example a cloud IAM role) go to the accounts the chart creates for the proxy and the SG Agent, never to the broker's.
 
 ### Network Policies
 
