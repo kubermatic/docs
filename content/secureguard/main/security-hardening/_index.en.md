@@ -219,6 +219,48 @@ The Google Fonts entries exist for the default typography. For air-gapped or max
 
 The CI/CD pipeline scans all three Docker images (dashboard, proxy, agent) with Trivy for CRITICAL and HIGH CVEs before any release. Images are only pushed to the registry if the scan passes.
 
+### Software Bill of Materials (SBOMs)
+
+A software bill of materials (SBOM) is a machine-readable list of the packages and components inside a piece of software. You can feed it into your vulnerability scanners and license tools without having to unpack the artifact yourself.
+
+SBOMs are published for SecureGuard releases made after SBOM support was added (kubermatic/secureguard-ee#797). Earlier releases have no SBOMs, and none will be added to them.
+
+Each release publishes:
+
+- **One SBOM per container image**, in SPDX JSON format, for these images:
+  `quay.io/kubermatic/secureguard`, `secureguard-ee`, `secureguard-proxy`, `secureguard-proxy-ee`, `secureguard-agent`, `secureguard-federation`, `secureguard-fedclient` and `secureguard-federation-eso`.
+  The SBOM describes the `linux/amd64` variant of the image. It is attached to the image **digest** (not to a tag) as an OCI referrer with the artifact type `application/spdx+json`.
+- **One SBOM for the Helm chart**, attached to the GitHub Release as `secureguard-helmchart-vX.Y.Z.sbom.spdx.json` (SPDX 2.3). It lists the sub-charts from `Chart.lock` and the container images referenced in the chart's `values.yaml`, with the release digest for each SecureGuard image.
+
+#### Retrieve an image SBOM
+
+You need the [oras](https://oras.land/) CLI and `jq`. The image repositories are private, so log in with the Quay credentials you use to pull SecureGuard (see [Installation → Prerequisites]({{< ref "../installation/#prerequisites" >}})).
+
+The GitHub Release lists the digest of every image. Copy the digest of the image you want and use it in place of `<digest>`:
+
+```bash
+oras login quay.io
+
+REPO=quay.io/kubermatic/secureguard
+IMAGE=$REPO@sha256:<digest>
+
+# list the SBOMs attached to the image
+oras discover --artifact-type application/spdx+json "$IMAGE"
+
+# download the SBOM into ./sbom
+oras pull --output sbom "$REPO@$(oras discover --format json --artifact-type application/spdx+json "$IMAGE" | jq -r '.referrers[0].digest')"
+```
+
+For the other images, change `REPO` to the image name and use that image's digest.
+
+#### Retrieve the chart SBOM
+
+Download `secureguard-helmchart-vX.Y.Z.sbom.spdx.json` from the assets of the matching GitHub Release.
+
+{{% notice note %}}
+The SBOMs are not signed. They tell you what an artifact contains, but they do not prove who produced it.
+{{% /notice %}}
+
 ## Operational Security
 
 ### Secret Rotation
