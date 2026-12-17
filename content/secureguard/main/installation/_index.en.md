@@ -106,6 +106,7 @@ The **SG Agent** and **Federation** are opt-in. Without `sgAgent.enabled=true` t
 - **Dex → OpenBao login** (`openbao.oidc.enabled`, default `true`) — a post-install Job (weight 10) configures OpenBao's OIDC auth method so users can log in to the OpenBao UI with the same Dex identity, also via the chart admin role.
 - **Default ClusterSecretStore** (`eso.vaultSecretStore.enabled`, default `true`) — when both ESO and OpenBao are enabled, the chart creates a ready-to-use `ClusterSecretStore` named `openbao-backend` pointing at the bundled OpenBao (KV v2).
 - **Projected SA tokens** — `serviceAccount.tokenExpirationSeconds` (default `3600`) controls the lifetime of the proxy/agent tokens; the kubelet rotates them automatically.
+- **Starter ESO version catalog** (`esoCatalog.enabled`, default `true`; Enterprise and Enterprise Advanced editions, takes effect only with `sgAgent.enabled=true`) — a post-install/post-upgrade hook Job applies a starter set of `ESOVersion` resources so the ESODeployment version picker is populated right after install. If this Job fails, the install or upgrade fails. See [ESO Version Catalog]({{< ref "../advanced-configuration/#eso-version-catalog-esoversion-crd" >}}).
 
 ---
 
@@ -339,12 +340,13 @@ persistent OpenBao replicas.
 helm uninstall secureguard --namespace secureguard-system
 ```
 
-Four things outlive the release and must be removed by hand if you are decommissioning rather than reinstalling:
+Five things outlive the release and must be removed by hand if you are decommissioning rather than reinstalling:
 
 - **OpenBao data PVCs** — one per Raft replica. StatefulSet volume claims are never garbage-collected by Helm. Removing them destroys your secrets.
 - **`<release>-openbao-keys`** — written by the init Job, so it is not part of the release. Keep it if you intend to reinstall against the same PVCs.
 - **`<release>-dex-admin`** — carries `helm.sh/resource-policy: keep`.
 - **SecureGuard CRDs** — installed by a pre-install hook Job rather than from `crds/`, so Helm does not track them: `esodeployments.deploy.secureguard.io`, `esoversions.deploy.secureguard.io`, `sgagents.agent.secureguard.io`, `federationservers.federation.secureguard.io`, `federationauthorizations.federation.secureguard.io`. Removing a CRD also removes every custom resource of that kind.
+- **Catalog-managed `ESOVersion` resources** — applied by the starter catalog hook Job, so `helm uninstall` does not remove them. Delete them with `kubectl delete esoversion -l app.kubernetes.io/managed-by=secureguard-eso-catalog`.
 
 {{% notice warning %}}
 Removing the PVCs or `<release>-openbao-keys` makes the stored secrets unrecoverable. Confirm your escrowed copy of the unseal keys first.

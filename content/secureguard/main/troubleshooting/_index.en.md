@@ -146,6 +146,14 @@ When an `ExternalSecret` fails to sync, ESO will update the `status` block of th
 - **Cause**: The SG Agent Controller is **disabled by default** (`sgAgent.enabled: false`).
 - **Resolution**: Enable it: `helm upgrade ... --set sgAgent.enabled=true`, then confirm the agent pod is running.
 
+### Install or Upgrade Fails in the ESO Catalog Hook
+- **Cause**: The starter ESO version catalog Job (`esoCatalog.enabled`; Enterprise and Enterprise Advanced editions with `sgAgent.enabled=true`) failed after two retries or hit its 5-minute deadline. A failure of this Job fails `helm install` / `helm upgrade`.
+- **Resolution**: Read the Job log (kept for 24 hours): `kubectl -n <release-namespace> logs job/<release-fullname>-eso-catalog`. To install without the catalog, set `esoCatalog.enabled=false`. See [ESO Version Catalog]({{< ref "../advanced-configuration/#eso-version-catalog-esoversion-crd" >}}).
+
+### ESO Version Picker Is Empty
+- **Cause**: No non-deprecated `ESOVersion` resources exist. The starter catalog is only installed with the Enterprise or Enterprise Advanced edition, `sgAgent.enabled=true`, and `esoCatalog.enabled=true`.
+- **Resolution**: Check `kubectl get esoversions`. Enable the starter catalog, or apply your own `ESOVersion` CRs.
+
 ### ESODeployment Stuck in `Error` with a `Conflict` Condition
 - **Cause**: Two deployments claim the same effective cluster/namespaces (`NamespaceOverlap` or `MultipleClusterScope` are blocking).
 - **Resolution**: Inspect the condition (`kubectl describe esodeployment <name>`), then delete or re-scope one of the conflicting deployments. See [Conflict Detection]({{< ref "../advanced-configuration/#conflict-detection" >}}).
