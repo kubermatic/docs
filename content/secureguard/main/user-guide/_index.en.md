@@ -45,6 +45,12 @@ The Dashboard page provides an at-a-glance view of your secrets management postu
 - **External Store Links** — Deep links to the admin consoles of the providers in use (OpenBao UI, AWS/GCP/Azure consoles)
 - **Cluster & Namespace Breakdown** — Resource distribution across clusters and namespaces
 
+### Help and Version
+
+The question-mark button in the top bar opens the **Help & Support** menu. Its **Documentation** entry opens this documentation in a new tab.
+
+The line at the bottom of every page, and of the login page, shows the SecureGuard version (the release tag or commit it was built from, or `dev`) and the edition: **Community Edition** or **Enterprise Edition**.
+
 ## Managing ExternalSecrets
 
 ### Viewing ExternalSecrets
@@ -153,6 +159,12 @@ done with `kubectl` or GitOps (the dashboard has no create form). A PushSecret
 specifies the source Kubernetes Secret, the target SecretStore, the destination
 path in the provider, and which keys to push.
 
+The PushSecrets list and detail pages have refresh controls in the header:
+
+- **Refresh** reloads the page's data without reloading the browser.
+- **Updated … ago** shows when the data was last fetched.
+- **Auto-refresh** reloads the data every 15s, 30s or 1m. It is off by default and resets to off when you reload the browser. While the browser tab is hidden it pauses, and it refreshes once when you return to the tab.
+
 ## Viewing Kubernetes Secrets
 
 The **Secrets** page lists all Kubernetes Secrets in the selected namespace(s). For each secret:
@@ -167,12 +179,17 @@ your ExternalSecrets), not edited by hand in the dashboard.
 
 ## ReloaderConfigs
 
-ReloaderConfigs make secret delivery **event-driven**: they wire notification **sources** to trigger **destinations**, so a change propagates the instant it happens instead of on ESO's next poll. On the **Reloaders** page you can **view** all ReloaderConfigs and their status, open a detail view (with **Notification Sources** and **Trigger Destinations** tabs), and **delete** one. They are created with `kubectl` / GitOps and specify:
+ReloaderConfigs make secret delivery **event-driven**: they wire notification **sources** to trigger **destinations**, so a change propagates the instant it happens instead of on ESO's next poll. On the **Reloaders** page you can **view** all ReloaderConfigs and their status, open a detail view (with **Sources** and **Destinations** tabs), and **delete** one. They are created with `kubectl` / GitOps and specify:
 
 - **Notification sources** — what to listen to: a Kubernetes `Secret` or `ConfigMap` change, a cloud event (GCP Pub/Sub, AWS SQS, Azure Event Grid), a HashiCorp Vault audit-log event, a generic webhook, or a TCP socket.
 - **Trigger destinations** — what to act on: roll out a **Deployment**, or make an **ExternalSecret** / **PushSecret** reconcile immediately, or a **WorkflowRunTemplate**.
 
 Common patterns: restart a Deployment when its Secret rotates, or trigger ESO to re-fetch on a cloud event/webhook rather than waiting for `refreshInterval`. See the [External Secrets Reloader docs](https://external-secrets.github.io/reloader/) for the full source/destination catalog.
+
+The detail view also shows whether a ReloaderConfig is working:
+
+- **Last Reloaded** — on the **Destinations** tab, each Deployment destination lists its Deployments and when each was last reloaded (and by which source, when recorded), or **Never reloaded** or **Not found**. It shows **No matching Deployment** when the destination matches none, and **Unavailable** when the status cannot be read.
+- **Health** — on the Overview tab, a list of checks, each **OK**, **Failed** or **Unknown**: the destination Deployments exist, the source label selector matches a Secret, the Reloader controller is ready, and (when a source sets a `serverURL`) whether that server is reachable, which SecureGuard cannot verify and shows as **Unknown**.
 
 ## ESODeployments
 

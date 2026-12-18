@@ -44,9 +44,9 @@ Managing a distributed secret synchronization engine involves dealing with netwo
 
 ### Lost or Unknown Static Admin Password
 - **Cause**: The static admin only exists if you enabled it (`dex.staticAdmin.enabled=true`; it is off by default). The Helm chart auto-generates its password — it is never `admin`.
-- **Resolution**: Retrieve it from the release Secret (it does not exist when the static admin is off or when you set `dex.staticAdmin.existingSecret`):
+- **Resolution**: Retrieve it from the release Secret (it does not exist when the static admin is off or when you set `dex.staticAdmin.existingSecret`). [`<fullname>`]({{< ref "../installation/#gateway-api-instead-of-ingress" >}}) is `<release>-secureguard`, or `<release>` if the release name already contains `secureguard`:
   ```bash
-  kubectl get secret <release>-dex-admin -n secureguard-system \
+  kubectl get secret <fullname>-dex-admin -n secureguard-system \
     -o jsonpath='{.data.password}' | base64 -d && echo
   ```
 
@@ -80,7 +80,7 @@ Managing a distributed secret synchronization engine involves dealing with netwo
      kubectl exec -it secureguard-openbao-0 -n secureguard-system -- bao status
      ```
   2. Look for `Sealed: true`.
-  3. **With self-initialization (default):** the key shares are in the `<release>-openbao-keys` Secret and the unseal CronJob (`openbao.init.unsealCronJob.enabled`, on by default) re-unseals a sealed node on its next run (every 5 minutes by default), and the init hook re-unseals every node on each `helm upgrade`. If the CronJob is turned off, enable it (`openbao.init.unsealCronJob.enabled=true`) or unseal manually with the stored shares:
+  3. **With self-initialization (default):** the key shares are in the `<fullname>-openbao-keys` Secret and the unseal CronJob (`openbao.init.unsealCronJob.enabled`, on by default) re-unseals a sealed node on its next run (every 5 minutes by default), and the init hook re-unseals every node on each `helm upgrade`. If the CronJob is turned off, enable it (`openbao.init.unsealCronJob.enabled=true`) or unseal manually with the stored shares:
      ```bash
      # Retrieve the key shares (newline-separated) from the Secret
      kubectl get secret secureguard-openbao-keys -n secureguard-system \
@@ -207,7 +207,7 @@ When an `ExternalSecret` fails to sync, ESO will update the `status` block of th
 
 ### Install or Upgrade Fails in the ESO Catalog Hook
 - **Cause**: The starter ESO version catalog Job (`esoCatalog.enabled`; Enterprise and Enterprise Advanced editions with `sgAgent.enabled=true`) failed after two retries or hit its 5-minute deadline. A failure of this Job fails `helm install` / `helm upgrade`.
-- **Resolution**: Read the Job log (kept for 24 hours): `kubectl -n <release-namespace> logs job/<release-fullname>-eso-catalog`. To install without the catalog, set `esoCatalog.enabled=false`. See [ESO Version Catalog]({{< ref "../advanced-configuration/#eso-version-catalog-esoversion-crd" >}}).
+- **Resolution**: Read the Job log (kept for 24 hours): `kubectl -n <release-namespace> logs job/<fullname>-eso-catalog`. To install without the catalog, set `esoCatalog.enabled=false`. See [ESO Version Catalog]({{< ref "../advanced-configuration/#eso-version-catalog-esoversion-crd" >}}).
 
 ### ESO Version Picker Is Empty
 - **Cause**: No non-deprecated `ESOVersion` resources exist. The starter catalog is only installed with the Enterprise or Enterprise Advanced edition, `sgAgent.enabled=true`, and `esoCatalog.enabled=true`.

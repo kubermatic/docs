@@ -400,7 +400,6 @@ interface — the wire contract and auth are identical.
   lookup namespace and the request key is the Secret name. Lean image, no ESO
   dependency.
 
-`secretStoreRef.namespace` is required for both `SecretStore` and `ClusterSecretStore` and has no default. The broker no longer falls back to the `default` namespace: an exposed store without a namespace is not served (requests for it return `404`) and the `FederationServer` reports `Degraded`.
 - **Live — ESO providers (`secureguard-federation-eso`):** imports **all** ESO
   providers and resolves on demand directly against the backend (Vault/AWS/GCP/…)
   with **nothing at rest**. The broker reads the ESO `SecretStore`/
@@ -420,8 +419,10 @@ interface — the wire contract and auth are identical.
   the broker **cluster-wide read of ESO stores + their auth Secrets** (a real
   privilege increase; see [Security note](#security-notes)). It lives in its own
   Go module (`federation/resolve-eso`) so the default broker stays ESO-free.
-  The ESO source is vendored as a pinned git submodule (currently **v2.6.0**);
+  The ESO source is vendored as a pinned git submodule (currently **v2.15.0**);
   providers compile in via the `all_providers` build tag.
+
+`secretStoreRef.namespace` is required for both `SecretStore` and `ClusterSecretStore` and has no default. The broker no longer falls back to the `default` namespace: an exposed store without a namespace is not served (requests for it return `404`) and the `FederationServer` reports `Degraded`.
 
 ## Security notes
 

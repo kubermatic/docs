@@ -124,13 +124,13 @@ subjects:
 | `external-secrets.io` | `externalsecrets`, `secretstores`, `clustersecretstores`, `pushsecrets` | all |
 | `reloader.external-secrets.io` | `configs` | all |
 | `apps` | `deployments` (trimmed to Reloader activity) | all |
-| `deploy.secureguard.io` | `esoversions` | all |
+| `deploy.secureguard.io` | `esoversions` | Enterprise |
 | `deploy.secureguard.io` | `esodeployments` | Enterprise |
 | `agent.secureguard.io` | `sgagents` | Enterprise |
 | `federation.secureguard.io` | `federationservers`, `federationauthorizations` | Enterprise Advanced |
 | `authorization.k8s.io` | `selfsubjectaccessreviews` (`create`; allowed to every authenticated user by default) | all |
 
-The proxy rejects `watch` requests, so `watch` is optional. Granting `get` on Secrets lets the proxy read Secret objects on the user's behalf. The proxy removes every value before the response reaches the browser. A generated least-privilege role and an opt-in chart value for it are planned, tracked in #580.
+The proxy rejects `watch` requests, so `watch` is optional. Granting `get` on Secrets lets the proxy read Secret objects on the user's behalf. The proxy removes every value before the response reaches the browser. A generated least-privilege role and an opt-in chart value for it are planned.
 {{% /notice %}}
 
 ### Example: namespaced read/write for a single user (email-based)
@@ -282,7 +282,7 @@ spec:
 Behaviour in the dashboard:
 
 - The version picker lists the non-`deprecated` `ESOVersion` resources, sorted newest-first. A **Show deprecated versions** toggle appears when the catalog has deprecated versions and lists them too.
-- The newest version is badged **Latest** (the CR flagged `latest: true` is used as the default; if none is flagged, the newest version wins).
+- Only the version flagged `latest: true` is badged **Latest**, and it is the default. If no version is flagged, the newest non-deprecated version is the default and no version gets the badge.
 - A deprecated version is still deployable. Selecting one shows a warning that it is deprecated, and editing a deployment to an older version shows a downgrade warning.
 - The proxy exposes this catalog **read-only** (`GET` on `esoversions`); writes
   are rejected by the route allowlist. Curate the catalog with `kubectl apply`
@@ -335,7 +335,7 @@ If more than one `ESOVersion` is flagged `latest: true`, each is shown as
 Read its log, which is kept for 24 hours:
 
 ```bash
-kubectl -n <release-namespace> logs job/<release-fullname>-eso-catalog
+kubectl -n <release-namespace> logs job/<fullname>-eso-catalog   # <fullname>: <release>-secureguard, or <release> if it already contains "secureguard"
 ```
 
 The Job and its failed pods stay behind, and catalog entries applied before the
@@ -545,9 +545,9 @@ If your infrastructure team mandates a different backend, OpenBao also supports 
 
 ## Monitoring
 
-All SecureGuard Go components expose **Prometheus metrics**:
+All SecureGuard Go components expose **Prometheus metrics**. The proxy's metrics listener and the metrics Services are off by default; set `metrics.enabled: true` to turn them on.
 
-- **Proxy** — `/metrics` on the main listen port (unauthenticated, no session required):
+- **Proxy** — `/metrics` on a separate port, `9090` (container port `metrics`), never on the API port. The endpoint is unauthenticated, so restrict who can reach it with a NetworkPolicy of your own; the chart's `networkPolicy.enabled` policy allows port 9090 from any source:
 
   | Metric | Type | Description |
   |---|---|---|
@@ -559,11 +559,11 @@ All SecureGuard Go components expose **Prometheus metrics**:
   | `secureguard_proxy_token_refreshers` | gauge | Active per-cluster short-lived token refreshers |
 
 - **SG Agent** — controller-runtime metrics on `:8082` (`-metrics-addr`), health probes on `:8081` (`-health-addr`).
-- **Federation broker** — metrics on `:8080` (`-metrics-addr`), health probes on `:8081` (`-health-addr`), both plaintext and separate from the TLS serving port.
+- **Federation broker** — metrics on `:8080` (`-metrics-addr`, set by `federation.metricsPort`), health probes on `:8081` (`-health-addr`, set by `federation.healthPort`), both plaintext and separate from the TLS serving port.
 
 ### Scraping with the Prometheus Operator
 
-The Helm chart creates headless metrics Services (`metrics.enabled`, default `true`) and can generate `ServiceMonitor` / `PodMonitor` resources for the Prometheus Operator:
+The Helm chart creates headless metrics Services (`metrics.enabled`, default `false`) and can generate `ServiceMonitor` / `PodMonitor` resources for the Prometheus Operator:
 
 ```yaml
 metrics:

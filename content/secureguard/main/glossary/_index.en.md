@@ -111,7 +111,9 @@ theme; within each group they build on each other.
   but **can't decrypt it** until it's "unsealed" with the master key. By default
   SecureGuard **self-initializes** OpenBao: the chart runs `operator init`,
   unseals every node, and stores the Shamir key shares in the
-  `<release>-openbao-keys` Secret (back it up). For restart-resilient production,
+  `<fullname>-openbao-keys` Secret (back it up; [`<fullname>`]({{< ref "../installation/#gateway-api-instead-of-ingress" >}})
+  is `<release>-secureguard`, or `<release>` if the release name already contains
+  `secureguard`). For restart-resilient production,
   use **KMS Auto-Unseal** (e.g. AWS KMS) so pods unseal themselves on restart.
   See [OpenBao Basics]({{< ref "../openbao-basics/" >}}).
 - **Dynamic Secrets** — Credentials OpenBao generates on demand with a built-in

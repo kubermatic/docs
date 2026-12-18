@@ -27,7 +27,7 @@ Unauthenticated health check, used for liveness/readiness probes.
 
 ### `GET /metrics`
 
-Unauthenticated Prometheus metrics endpoint (scraped in-cluster). See [Monitoring]({{< ref "../advanced-configuration/#monitoring" >}}) for the metric names and Helm scrape configuration.
+Unauthenticated Prometheus metrics endpoint (scraped in-cluster). It is served only when metrics are enabled (`metrics.enabled: true`, off by default), on the separate metrics port `9090`, not on the API port. See [Monitoring]({{< ref "../advanced-configuration/#monitoring" >}}) for the metric names and Helm scrape configuration.
 
 ## Authentication Endpoints
 
