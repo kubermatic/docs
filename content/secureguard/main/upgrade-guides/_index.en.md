@@ -15,15 +15,18 @@ Because SecureGuard is deployed via Helm, upgrades follow the standard Helm rele
 OCI-based Helm charts do not require `helm repo add` or `helm repo update`. Simply run `helm upgrade` with the registry URL.
 {{% /notice %}}
 
-1. **Review the Release Notes** published with each chart release on the [Kubermatic Quay.io registry](https://quay.io/repository/kubermatic/helm-charts) and in the SecureGuard changelog for any breaking changes or manual migration steps.
+1. **Read the notes for your target version** under [Version-Specific Notes](#version-specific-notes) below. They list the breaking changes and the manual steps an upgrade needs.
 2. **Take an OpenBao snapshot** (see below) — this is mandatory, not optional, if you run the bundled OpenBao. Also read the [secure-defaults notes](#0100--secure-chart-defaults-action-required) below: some upgrades now fail until you set new values.
 3. **Execute the Upgrade**, passing your own values file (for example the `values-secureguard.yaml` from the [production install example]({{< ref "../installation/#production-install-example" >}})) to preserve your HA, ingress, and IDP configurations. The chart does not ship a `values-production.yaml`.
    ```bash
    helm upgrade secureguard oci://quay.io/kubermatic/helm-charts/secureguard \
+     --version 0.10.0 \
      -f values-secureguard.yaml \
      --set auth.oidc.clientSecret='<oidc-client-secret>' \
-     --namespace secureguard-system
+     --namespace secureguard-system \
+     --timeout 10m
    ```
+   Pin the chart with `--version`. If you also pin image tags in your values, note that a release pushes only its `vX.Y.Z` tag and `latest`. There are no `vX` or `vX.Y` tags, so a value pinned to `v0` stays on 0.9.x.
 4. **Verify**: all pods `Running`, dashboard reachable, OpenBao unsealed, a spot-check ExternalSecret still `Synced`.
 
 If the upgrade fails, roll back the release and — only if data was affected — restore the snapshot:
@@ -96,16 +99,10 @@ When Helm updates the OpenBao StatefulSet image version, Kubernetes does not res
 
 ### Upgrading the External Secrets Operator (ESO) CRDs
 
-Helm does not automatically upgrade Custom Resource Definitions (CRDs) during a `helm upgrade` command to prevent accidental deletion of stored data.
+The bundled ESO sub-chart ships its CRDs as templates (`external-secrets.installCRDs`, default `true`), so `helm upgrade` updates them to the version the chart packages. Do not apply the upstream CRD bundle by hand: it can install a version that does not match the chart.
 
-If a new version of SecureGuard bumps the ESO version and introduces new CRD fields, you must manually apply the updated CRDs before upgrading the Helm chart.
-
-1. Download the new CRD manifests corresponding to the ESO version packaged in the new chart.
-2. Apply them directly:
-   ```bash
-   kubectl apply -f https://raw.githubusercontent.com/external-secrets/external-secrets/v<NEW_VERSION>/deploy/crds/bundle.yaml
-   ```
-3. Make the new release selectable in the dashboard. With the starter catalog
+1. If you set `external-secrets.installCRDs=false` and manage the CRDs yourself, apply the CRDs of the ESO version the new chart packages before you upgrade.
+2. Make the new release selectable in the dashboard. With the starter catalog
    enabled (Enterprise and Enterprise Advanced editions, `esoCatalog.enabled`, the
    default), `helm upgrade` refreshes the catalog and removes versions the new
    chart no longer ships. If you need a release the catalog does not contain, or
@@ -154,7 +151,9 @@ Quick checklist for an existing release:
 6. Decide who gets access in OpenBao, and whether you want the reconcile CronJob.
 7. Rename any reference to the Gateway listener `https` and create or issue the per-host certificate Secrets, if you use a chart-created Gateway with HTTPS.
 8. Remove `eso.installCRDs=false` (use `external-secrets.installCRDs`), do not switch `external-secrets.installCRDs` to `false` in the same upgrade that first installs this version, and plan the manual ESO CRD cleanup if you ever uninstall.
-9. Run `helm upgrade` with `--timeout 10m` or more. If you use KMS auto-unseal, keep `openbao.init.enabled=false`; the unseal CronJob is not needed then.
+9. Make sure the cluster runs Kubernetes 1.30 or newer, and label or prepare the SG Agent's older ESO and Reloader Deployments (see [the SG Agent's admission policies](#the-sg-agents-admission-policies-action-required)).
+10. Run `helm upgrade` with `--timeout 10m` or more. If you use KMS auto-unseal, keep `openbao.init.enabled=false`; the unseal CronJob is not needed then.
+11. After the upgrade, re-run the Add Cluster setup commands on clusters registered With Agent.
 
 #### OIDC client secret is required
 
@@ -302,7 +301,8 @@ Quick checklist for an existing release:
 
 - **Federation:** the `<fullname>-federation` Role, which lets the broker read Secrets in the release namespace, is created only for the interim Kubernetes-Secret resolver. With `federation.eso.enabled=true` the broker never reads Secrets there, so the Role and its RoleBinding are no longer rendered.
 - **SG Agent leader election:** with `sgAgent.leaderElect=true` the agent no longer holds Lease permissions in every namespace. It can create Leases and read and update only its own Lease (`sg-agent-leader.secureguard.io`) in the release namespace. No action is needed.
-- **Not changed yet:** the agent's write permissions on the roles and bindings of the ESO it manages are still broad. Narrowing them is planned.
+- **SG Agent on the management cluster:** the agent's RBAC still allows role bindings, Deployments and ServiceAccounts in every namespace, but two admission policies now limit what it can do. `sgAgent.bindingPolicy.enabled` lets it bind only the three managed ClusterRoles to the `external-secrets` and `reloader-*` ServiceAccounts, and `sgAgent.writePolicy.enabled` lets it write only Deployments and ServiceAccounts labelled `app.kubernetes.io/managed-by=sg-agent`. See [The SG Agent's admission policies](#the-sg-agents-admission-policies-action-required).
+- **Federation broker:** with the interim Kubernetes-Secret resolver, it can still read every Secret in the release namespace.
 
 #### SESSION_SECRET must be at least 32 bytes (action required)
 
@@ -334,6 +334,36 @@ Quick checklist for an existing release:
 
 - **Who is affected:** anyone running `helm install` or `helm upgrade` with `-f values-production.yaml` from the chart. The file was never tested in CI and did not turn off any development default, so it is gone; the chart ships only `values.yaml`.
 - **Fix:** use your own values file. The [production install example]({{< ref "../installation/#production-install-example" >}}) shows a complete one.
+
+#### Kubernetes 1.30 or newer is required (action required)
+
+- **Who is affected:** releases on a management cluster older than Kubernetes 1.30. The 0.9 chart set no minimum.
+- **What changed:** the chart declares `kubeVersion: >=1.30.0-0`, and Helm refuses to install or upgrade it on an older cluster. The SG Agent's admission policies use `ValidatingAdmissionPolicy`, which needs 1.30.
+- **Fix:** upgrade the cluster to Kubernetes 1.30 or newer first.
+
+#### The SG Agent's admission policies (action required)
+
+- **Who is affected:** releases with the SG Agent whose ESO or Reloader Deployments were created by an older agent without the `app.kubernetes.io/managed-by=sg-agent` label.
+- **What changed:** two admission policies, `sgAgent.bindingPolicy.enabled` and `sgAgent.writePolicy.enabled` (both on by default), limit the agent's role bindings and its Deployment and ServiceAccount writes on the management cluster. The agent cannot update an unlabelled Deployment, so the ESODeployment that owns it stops reconciling.
+- **Fix:** follow [Security Hardening → Limits on the SG Agent's Deployments and ServiceAccounts]({{< ref "../security-hardening/#limits-on-the-sg-agents-deployments-and-serviceaccounts" >}}) before you upgrade.
+
+#### Clusters added With Agent need the setup commands again (action required)
+
+- **Who is affected:** clusters registered with an SG Agent before 0.10.0.
+- **What changed:** the agent now deploys ESO with the full set of permissions ESO needs, including a separate leader-election role. The agent can only create roles whose permissions it holds, so the identity the setup commands create on the target cluster grew to match.
+- **Fix:** run the setup commands from the **Add Cluster** wizard again on each such cluster (see [User Guide → Adding Clusters]({{< ref "../user-guide/#adding-clusters" >}})). Until then, the agent's role writes on that cluster fail with `Forbidden`.
+
+#### `createRoleBindings: false` removes the agent's earlier bindings
+
+- **Who is affected:** ESODeployments with `rbac.createRoleBindings: false`.
+- **What changed:** on its next successful reconcile, the agent removes the bindings it created earlier for that ESODeployment. Bindings you created yourself are kept. See [Advanced Configuration → Managing ESO RoleBindings Yourself]({{< ref "../advanced-configuration/#managing-eso-rolebindings-yourself" >}}).
+
+#### Other chart changes (action required)
+
+- **Ingress hosts are required:** with `dexIngress.enabled` or `openbaoIngress.enabled`, the render fails unless `dexIngress.host` or `openbaoIngress.host` is set. An empty host would match every hostname.
+- **`openbaoConfig.image` is removed:** the render fails while it is set. The OpenBao config Jobs use the server image now, so move any override to `openbao.server.image`.
+- **The ClusterIssuer no longer defaults to `nginx`:** `certManager.clusterIssuer.ingressClassName` is now empty by default, and the HTTP-01 solver falls back to `ingress.className`, also empty by default, so the cluster's default ingress class is used. Set one of them if you relied on `nginx`.
+- **Reloader namespace access:** the chart now creates the `<release>-reloader-namespaces` ClusterRole and ClusterRoleBinding. If you created them by hand as a workaround, Helm refuses the upgrade; delete yours first.
 
 #### Sessions expire after 8 hours; Dex client id
 
