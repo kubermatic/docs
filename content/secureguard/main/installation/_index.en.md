@@ -53,8 +53,7 @@ TLS-terminated login.
     imagePullSecrets:
       - name: secureguard-pull
   ```
-  See the pull-secret keys in
-  [`values.yaml`](https://github.com/kubermatic/secureguard/blob/main/charts/secureguard/values.yaml)
+  See the pull-secret keys in the chart's `values.yaml`
   (`imagePullSecrets`, `global.imagePullSecrets`, and per–sub-chart
   `dex.imagePullSecrets` / `reloader.imagePullSecrets`) for mirrored/air-gapped
   registries.
@@ -109,7 +108,7 @@ Running more than one SG Agent replica (`sgAgent.replicaCount` above `1`) requir
 
 - **Session secret** — `auth.sessionSecret` is auto-generated on first install and kept stable across upgrades if left empty. Set it explicitly when running multiple releases that must share sessions.
 - **OIDC client secret** — **not** generated and has no default: you must set `auth.oidc.clientSecret` (or reference your own Secret with `auth.existingSecret`), otherwise the render fails with `auth.oidc.clientSecret is required (or set auth.existingSecret)`. The chart passes the same value to the Dex static client named by `auth.oidc.clientId`.
-- **OpenBao self-initialization** (only when `openbao.enabled=true`; `openbao.init.enabled`, default `true`) — an ordered post-install/upgrade hook Job (weight 0) runs `operator init`, unseals every Raft node, enables the Kubernetes auth method, and creates a chart admin role — then **revokes the root token** (it is never persisted). The Shamir unseal key shares are stored in the `<release>-openbao-keys` Secret. See [Self-Initialization](#openbao-self-initialization--unsealing).
+- **OpenBao self-initialization** (only when `openbao.enabled=true`; `openbao.init.enabled`, default `true`) — an ordered post-install/upgrade hook Job (weight 0) runs `operator init`, unseals the first Raft node, enables the Kubernetes auth method and creates a chart admin role, **revokes the root token** (it is never persisted), and then unseals the other nodes. The Shamir unseal key shares are stored in the `<fullname>-openbao-keys` Secret (`<fullname>` is `<release>-secureguard`, or just `<release>` if the release name already contains `secureguard`). See [Self-Initialization](#openbao-self-initialization--unsealing).
 - **Kubernetes auth and KV v2** (`openbao.kubernetesAuth.enabled`, default `true`) — a post-install Job (weight 5) enables the Kubernetes auth method and the KV v2 engine at `secret/`. Under self-init it authenticates via the chart admin role (no root token exists). The chart writes **no** policy or role for ESO: you create those for your own `SecretStore`.
 - **Dex → OpenBao login** (`openbao.oidc.enabled`, default `true`) — the same Job configures OpenBao's OIDC auth method so users can sign in to the OpenBao UI with the same Dex identity. Sign-in uses its own Dex client, `openbao.oidc.clientId` (default `openbao`), with its own generated secret, separate from the dashboard's client. The OpenBao CLI callback `http://localhost:8250/oidc/callback` is not allowed unless you list it in `openbao.oidc.allowedRedirectURIs`. OpenBao rejects an OIDC role without a redirect URI, so the chart fails the render when there is none: set `openbaoIngress.host`, serve OpenBao through the chart's Gateway with `gateway.hostnames.openbao` (when the chart creates an HTTPS Gateway and `routes.openbao.enabled` is true), or set `openbao.oidc.allowedRedirectURIs`, or set `openbao.oidc.enabled=false`. The OIDC role (`openbao.oidc.defaultRole`, default `secureguard`) grants only OpenBao's built-in `default` policy, so a user who signs in this way can read no secrets until you grant access — see [OpenBao User Guide → Granting users access]({{< ref "../openbao-basics/#granting-users-access" >}}).
 - **No default ClusterSecretStore** — the chart does not create an `openbao-backend` store. ESO and OpenBao are independent: create your own `SecretStore` or `ClusterSecretStore` and your own OpenBao role for the ESO ServiceAccount. SecureGuard only lists stores and needs none of its own.
@@ -301,7 +300,7 @@ What this example sets, and why:
 
 | Values | Effect |
 |---|---|
-| `dex.config.connectors` | The Dex login method. Without a connector (or the demo-only static admin) the install fails, see [Security Hardening]({{< ref "../security-hardening/#static-admin-user" >}}). |
+| `dex.config.connectors` | The Dex login method. Without a connector (or the demo-only static admin) the install fails, see [Security Hardening]({{< ref "../security-hardening/#static-admin-user-demo-only" >}}). |
 | `dex.config.staticClients[].id: secureguard` | Must equal `auth.oidc.clientId` (default `secureguard`). The chart adds the redirect URIs and the client secret to the static client whose `id` matches `auth.oidc.clientId`. With a different `clientId`, name your static client the same. If no static client matches, nothing is added and the chart raises no error, so login fails with an unregistered redirect URI. |
 | `auth.oidc.redirectUri`, `dex.config.issuer` | Public HTTPS URLs on your host. The issuer must be reachable from the browser and from inside the cluster. |
 | `openbao.enabled: true` | Installs the bundled OpenBao (off by default), as a 3-node Raft cluster that the chart initializes and unseals. |
@@ -311,7 +310,7 @@ What this example sets, and why:
 The OpenBao UI is not exposed by this example (`openbaoIngress` is off). After the install:
 
 1. Wait for the certificate (`kubectl get certificate -n secureguard-system`) and DNS, as described in [Install Order (DNS & TLS)](#install-order-dns--tls).
-2. **Back up the `<release>-openbao-keys` Secret** as described under [OpenBao Self-Initialization & Unsealing](#openbao-self-initialization--unsealing).
+2. **Back up the `<fullname>-openbao-keys` Secret** as described under [OpenBao Self-Initialization & Unsealing](#openbao-self-initialization--unsealing).
 3. Bind RBAC for your users: a user with no binding signs in and gets `403` everywhere, see [User Authorization]({{< ref "../advanced-configuration/#user-authorization-rbac-via-impersonation" >}}).
 4. Create your own `SecretStore` or `ClusterSecretStore` and, for the bundled OpenBao, your own OpenBao policy and Kubernetes-auth role for the ESO ServiceAccount. The chart creates none of these.
 5. Run `helm test secureguard --namespace secureguard-system`.
@@ -344,7 +343,7 @@ production and repeatable installs — add `--version <chart-version>` and see t
 - **Dex** provides OIDC authentication. It needs a login method (`dex.config.connectors`, or `dex.staticAdmin.enabled=true` for a demo); otherwise the install fails.
 - **OpenBao** (with `openbao.enabled=true`) provides a Vault-compatible secret backend. It deploys as a **3-node integrated-Raft HA cluster that is automatically initialized and unsealed** — no manual `operator init`/unseal step is required (see [Self-Initialization](#openbao-self-initialization--unsealing)).
 - **ESO** manages external secrets. The chart does not connect it to OpenBao: create your own `SecretStore` and your own OpenBao Kubernetes-auth role and policy for the ESO ServiceAccount.
-- **OpenBao UI** is available at `:30820/ui` (NodePort) or via Ingress, when OpenBao is enabled.
+- **OpenBao UI** (when OpenBao is enabled) is not exposed by default: the OpenBao UI Service is `ClusterIP` (`openbao.ui.serviceType`). Reach it through `openbaoIngress`, a Gateway route (`routes.openbao.enabled`), or a NodePort (`openbao.ui.serviceType=NodePort`).
 
 ### 2. Bring Your Own Provider (External Vault, AWS, GCP, Azure, …)
 
@@ -446,12 +445,18 @@ When you enable the bundled OpenBao (`openbao.enabled=true`) it runs as a 3-node
 helm install secureguard oci://quay.io/kubermatic/helm-charts/secureguard \
   --namespace secureguard-system \
   --create-namespace \
+  --set 'imagePullSecrets[0].name=secureguard-pull' \
+  --set 'global.imagePullSecrets[0].name=secureguard-pull' \
   --set openbao.enabled=true \
   --set openbao.server.dev.enabled=true \
+  --set openbao.init.enabled=false \
+  --set openbao.kubernetesAuth.enabled=false \
   --set openbao.oidc.enabled=false \
   --set dex.staticAdmin.enabled=true \
   --set auth.oidc.clientSecret="$(openssl rand -hex 32)"
 ```
+
+`secureguard-pull` is the pull Secret from the [prerequisites](#prerequisites). Dev-mode OpenBao starts initialized and unsealed with a known root token, so this command switches off the chart's init and config Jobs (`openbao.init.enabled=false`, `openbao.kubernetesAuth.enabled=false`). OpenBao then gets no OIDC or Kubernetes auth setup from the chart.
 
 {{% notice warning %}}
 Dev mode is intended only for disposable test clusters. Secrets are stored in-memory and will be lost when the pod restarts. Dev-mode OpenBao starts unsealed with a well-known root token, so it must stay cluster-internal: the chart **refuses to render** `openbao.server.dev.enabled` together with `openbaoIngress.enabled`, `routes.openbao.enabled` (with `gateway.enabled`), the sub-chart's `openbao.server.ingress`, `route`, `gateway.httpRoute` or `gateway.tlsRoute`, a `LoadBalancer` Service (`openbao.ui.serviceType` or `openbao.server.service.type`), `openbao.server.hostNetwork`, or `openbao.extraObjects`. There is no override. `NodePort` is still allowed for local kind clusters. Do not use dev mode in production.
@@ -460,10 +465,12 @@ Dev mode is intended only for disposable test clusters. Secrets are stored in-me
 ### Local kind / NodePort access (no Ingress)
 
 Without an Ingress, expose the dashboard and Dex via NodePorts and map them in
-your kind config (`extraPortMappings` for 30080 and 30556). The OIDC issuer must
-be reachable **both from the browser and from inside the proxy pod** — `localhost`
-only works for the browser. Use the kind node's container IP (reachable from both)
-as the issuer:
+your kind config (`extraPortMappings` for 30080 and 30556). The proxy pod reaches
+Dex at the OIDC issuer, so use the kind node's container IP as the issuer —
+`localhost` would point at the pod itself. The browser reaches Dex at
+`localhost:30556` instead: `auth.oidc.dexPublicUrl` rewrites only the login
+redirect. The node IP alone is not enough on Docker Desktop (macOS, Windows),
+which does not route container IPs to the host:
 
 ```bash
 NODE_IP=$(docker inspect <cluster>-control-plane \
@@ -474,17 +481,24 @@ helm install secureguard oci://quay.io/kubermatic/helm-charts/secureguard \
   --set service.type=NodePort --set service.nodePort=30080 \
   --set dex.service.type=NodePort --set dex.service.ports.http.nodePort=30556 \
   --set dex.config.issuer=http://${NODE_IP}:30556/dex \
+  --set auth.oidc.dexPublicUrl=http://localhost:30556 \
   --set auth.oidc.redirectUri=http://localhost:30080/api/auth/callback \
   --set auth.oidc.clientSecret=$(openssl rand -hex 16) \
   --set dex.staticAdmin.enabled=true \
+  --set 'imagePullSecrets[0].name=secureguard-pull' \
+  --set 'global.imagePullSecrets[0].name=secureguard-pull' \
   --set openbao.enabled=true \
   --set openbao.server.dev.enabled=true \
+  --set openbao.init.enabled=false \
+  --set openbao.kubernetesAuth.enabled=false \
   --set openbao.oidc.enabled=false \
   --set openbao.server.ha.enabled=false \
   --set openbao.server.standalone.enabled=true \
   --set openbao.server.dataStorage.enabled=false \
   --set openbao.server.auditStorage.enabled=false
 ```
+
+As in the dev-mode command above, the init and config Jobs are off because dev-mode OpenBao is already initialized and unsealed, so OpenBao gets no OIDC or Kubernetes auth setup.
 
 The dashboard is then served at `http://localhost:30080`. If you change
 `dex.config.issuer` on an existing release, restart both Dex and the dashboard
@@ -527,11 +541,12 @@ persistent OpenBao replicas.
 helm uninstall secureguard --namespace secureguard-system
 ```
 
-Five things outlive the release and must be removed by hand if you are decommissioning rather than reinstalling:
+These things outlive the release and must be removed by hand if you are decommissioning rather than reinstalling:
 
 - **OpenBao data PVCs** — one per Raft replica. StatefulSet volume claims are never garbage-collected by Helm. Removing them destroys your secrets.
-- **`<release>-openbao-keys`** — written by the init Job, so it is not part of the release. Keep it if you intend to reinstall against the same PVCs.
-- **`<release>-dex-admin`** — only exists if you enabled the demo static admin; carries `helm.sh/resource-policy: keep`.
+- **`<fullname>-openbao-keys`** — written by the init Job, so it is not part of the release. Keep it if you intend to reinstall against the same PVCs.
+- **`<fullname>-dex-admin`** — only exists if you enabled the demo static admin; carries `helm.sh/resource-policy: keep`.
+- **`<fullname>-openbao-oidc`** — the generated secret of OpenBao's Dex client; carries `helm.sh/resource-policy: keep`. Only exists if the chart created it, that is with OpenBao's Dex sign-in on and no `auth.existingSecret`.
 - **External Secrets Operator CRDs** — the chart sets `helm.sh/resource-policy: keep` on them (`external-secrets.crds.annotations`), so `helm uninstall` leaves the CRDs **and every ExternalSecret, SecretStore, ClusterSecretStore and PushSecret** in the cluster. Deleting a CRD deletes all objects of that kind, so remove them only when you want that, and in the order below.
 - **SecureGuard CRDs** — installed by a pre-install hook Job rather than from `crds/`, so Helm does not track them: `esodeployments.deploy.secureguard.io`, `esoversions.deploy.secureguard.io`, `sgagents.agent.secureguard.io`, `federationservers.federation.secureguard.io`, `federationauthorizations.federation.secureguard.io`. Removing a CRD also removes every custom resource of that kind.
 - **Catalog-managed `ESOVersion` resources** — applied by the starter catalog hook Job, so `helm uninstall` does not remove them. Delete them with `kubectl delete esoversion -l app.kubernetes.io/managed-by=secureguard-eso-catalog`.
@@ -539,6 +554,8 @@ Five things outlive the release and must be removed by hand if you are decommiss
 **Removing the ESO CRDs and their objects.** Delete the objects while the External Secrets Operator is still running, then uninstall, then delete the CRDs. ExternalSecrets carry a finalizer that only the ESO controller clears, so objects deleted after the controller is gone can stay stuck in `Terminating`. Deleting an ExternalSecret can also delete the Kubernetes Secret it created, depending on its target `creationPolicy`; check the targets first. If you uninstall first, deleting a namespace that still holds an ExternalSecret hangs on that finalizer.
 
 ```bash
+kubectl delete clusterexternalsecrets.external-secrets.io --all
+kubectl delete clusterpushsecrets.external-secrets.io --all
 kubectl delete externalsecrets.external-secrets.io --all --all-namespaces
 kubectl delete pushsecrets.external-secrets.io --all --all-namespaces
 kubectl delete secretstores.external-secrets.io --all --all-namespaces
@@ -560,7 +577,7 @@ Set `external-secrets.installCRDs=false` if you manage the CRDs yourself, but no
 The kept CRDs still name the release that installed them. Reinstalling with the same release name and namespace works and Helm adopts them; installing under a different release name or namespace is refused with `invalid ownership metadata` until you delete the CRDs as shown above.
 
 {{% notice warning %}}
-Removing the PVCs or `<release>-openbao-keys` makes the stored secrets unrecoverable. Confirm your escrowed copy of the unseal keys first.
+Removing the PVCs or `<fullname>-openbao-keys` makes the stored secrets unrecoverable. Confirm your escrowed copy of the unseal keys first.
 {{% /notice %}}
 
 ---
@@ -591,15 +608,15 @@ openbao:
 
 A freshly deployed OpenBao is **sealed** and must be initialized and unsealed before it can serve secrets. The chart automates this so no manual `operator init`/unseal is required (`openbao.init.enabled`, default `true`):
 
-- A weight-0 post-install/upgrade hook Job runs `operator init` on the leader, unseals it, bootstraps Kubernetes auth + a chart admin role, **revokes the root token** — it is used once in memory and never persisted — and only then unseals the remaining Raft nodes, so a stuck follower cannot leave the token unrevoked (a rerun or the unseal CronJob finishes the unseal). The root token is revoked after every first initialisation, also when the Kubernetes auth bootstrap is off.
-- The Shamir unseal **key shares** are stored in the `<release>-openbao-keys` Secret (`keyShares: 5`, `keyThreshold: 3` by default). The Job creates the empty Secret before it initialises OpenBao, stores the shares in one write and reads them back before it unseals anything. If OpenBao is not initialised but the Secret already holds shares, the Job refuses to initialise and does not overwrite them; if OpenBao is initialised but the Secret is missing or empty, the Job stops and tells you how to recover (see [Troubleshooting]({{< ref "../troubleshooting/#install-or-upgrade-fails-in-the-openbao-init-job-error-lines" >}})).
+- A weight-0 post-install/upgrade hook Job runs `operator init` on the leader, unseals it, bootstraps Kubernetes auth + a chart admin role, **revokes the root token** — it is used once in memory and never persisted — and only then unseals the remaining Raft nodes, so a stuck follower cannot leave the token unrevoked (a rerun or the unseal CronJob finishes the unseal). The root token is revoked after the first initialisation, also when the Kubernetes auth bootstrap is off, unless a bootstrap step fails: the Job then stops before the revoke and the token stays valid (see [Troubleshooting]({{< ref "../troubleshooting/#install-or-upgrade-fails-in-the-openbao-init-job-error-lines" >}}) for how to revoke it).
+- The Shamir unseal **key shares** are stored in the `<fullname>-openbao-keys` Secret (`keyShares: 5`, `keyThreshold: 3` by default). The Job creates the empty Secret before it initialises OpenBao, stores the shares in one write and reads them back before it unseals anything. If OpenBao is not initialised but the Secret already holds shares, the Job refuses to initialise and does not overwrite them; if OpenBao is initialised but the Secret is missing or empty, the Job stops and tells you how to recover (see [Troubleshooting]({{< ref "../troubleshooting/#install-or-upgrade-fails-in-the-openbao-init-job-error-lines" >}})).
 - The Job runs once (`backoffLimit: 0`) with a 10 minute deadline instead of retrying or hanging, so run `helm install` and `helm upgrade` with `--timeout 10m` or more.
 
 {{% notice warning %}}
-**Back up the `<release>-openbao-keys` Secret — immediately after the first install, as a day-one step.** Without the unseal keys you cannot unseal OpenBao and your secrets are unrecoverable. Copy it out of the cluster to your organization's secrets manager / offline escrow (do **not** leave the only copy in the same cluster it protects), then verify you can read it back:
+**Back up the `<fullname>-openbao-keys` Secret — immediately after the first install, as a day-one step.** Without the unseal keys you cannot unseal OpenBao and your secrets are unrecoverable. Copy it out of the cluster to your organization's secrets manager / offline escrow (do **not** leave the only copy in the same cluster it protects), then verify you can read it back:
 
 ```bash
-kubectl get secret <release>-openbao-keys -n secureguard-system -o yaml > openbao-keys.backup.yaml
+kubectl get secret <fullname>-openbao-keys -n secureguard-system -o yaml > openbao-keys.backup.yaml
 ```
 
 The written file holds the key shares in plain text; delete it once it is in escrow.
@@ -613,7 +630,7 @@ openbao:
     enabled: true        # self-init + unseal (default)
     keyShares: 5
     keyThreshold: 3
-    # secretName: ""     # defaults to <release>-openbao-keys
+    # secretName: ""     # defaults to <fullname>-openbao-keys
 ```
 
 **Restart behavior (Shamir seal).** With the default Shamir seal, a pod that restarts comes back **sealed**, and the OpenBao StatefulSet's `OnDelete` update strategy means an upgrade does not replace the pods for you. The init hook re-unseals every node on each `helm upgrade`. Between upgrades, the **unseal CronJob re-unseals any sealed node**. It is on by default whenever the chart initialises OpenBao (`openbao.enabled`, `openbao.init.enabled` and `openbao.init.unsealCronJob.enabled`, and not dev mode):
@@ -626,7 +643,7 @@ openbao:
       schedule: "*/5 * * * *"
 ```
 
-The CronJob does not run overlapping jobs, makes one attempt per run and stops after 4 minutes. Its ServiceAccount can read only the `<release>-openbao-keys` Secret. With KMS auto-unseal, set `enabled: false` (see below).
+The CronJob does not run overlapping jobs, makes one attempt per run and stops after 4 minutes. Its ServiceAccount can read only the `<fullname>-openbao-keys` Secret. With KMS auto-unseal, set `enabled: false` (see below).
 
 ### Automatic Unsealing with a KMS (higher security)
 
@@ -662,6 +679,19 @@ openbao:
 
 OpenBao also supports `gcpckms`, `azurekeyvault`, and `transit` seal types — swap the `seal` stanza accordingly.
 
+Without the init Job nobody initializes OpenBao for you, and the config Job needs an admin token for its first run. On the first install:
+
+1. Install with your values file and `--set openbao.kubernetesAuth.enabled=false`, so the config Job does not run yet.
+2. Initialize OpenBao by hand. With a KMS seal this returns **recovery keys**, not unseal keys; keep them and the root token safe. The other nodes join through `retry_join` and unseal through KMS on their own.
+   ```bash
+   kubectl exec -n secureguard-system <rel>-openbao-0 -- bao operator init
+   ```
+3. Store the root token in a Secret in the release namespace, under the key `token` (`openbao.config.tokenSecret.key`).
+4. Run `helm upgrade` with your values file plus `--set openbao.kubernetesAuth.enabled=true --set openbao.config.tokenSecret.name=<secret>`. The config Job uses the token to set up Kubernetes auth and the chart admin role.
+5. Delete the Secret, run `helm upgrade` once more with your values file only (so `openbao.config.tokenSecret.name` is unset again), and revoke the root token (`bao token revoke -self`, logged in with that token).
+
+See [Upgrade Guides → OpenBao bootstrap token]({{< ref "../upgrade-guides/#openbao-bootstrap-token-for-installs-without-the-init-job" >}}).
+
 ### Dex issuer served by a private CA
 
 OpenBao fetches the Dex discovery document itself when the chart writes its OIDC configuration. If the Dex issuer URL is served with a certificate from a private or internal CA, that write fails with an x509 `unknown authority` error. Give OpenBao the CA with `openbao.oidc.discoveryCA`:
@@ -679,7 +709,7 @@ openbao:
 ```
 
 - The chart takes only the Secret's name and key, never the PEM itself. The Secret must exist **before** the install or upgrade.
-- The Secret is mounted read-only into the OpenBao config hook Job and the reconcile CronJob, and passed to OpenBao as `oidc_discovery_ca_pem`. If the value is set and the file is missing or empty, the run fails before it writes any OIDC configuration (it never skips silently). The schema accepts only a valid Secret name and a key of letters, digits, `-`, `_` and `.`.
+- The Secret is mounted read-only into the OpenBao config hook Job and the reconcile CronJob, and passed to OpenBao as `oidc_discovery_ca_pem`. The volume is not optional: if the Secret or the key is missing, the config Job pod cannot start, and the hook waits until the Helm timeout or the Job's deadline (`activeDeadlineSeconds`, about 11 minutes by default), whichever comes first. If the pod runs but the file is missing or empty, the run fails with an error before it writes any OIDC configuration (it never skips silently). The schema accepts only a valid Secret name and a key of letters, digits, `-`, `_` and `.`.
 - With `existingSecret` empty (the default), OpenBao trusts only its system CAs, and nothing about the config Job or CronJob changes.
 - **Rotating the CA:** update the Secret and run `helm upgrade`. The hook Job writes the OIDC configuration again, but the reconcile CronJob never overwrites a configuration that exists, so it does not pick up the new CA on its own.
 
@@ -733,8 +763,16 @@ gateway:
 routes:
   dashboard:
     enabled: true
+  dex:
+    enabled: true        # serves /dex on the dashboard host
   openbao:
     enabled: true
+dex:
+  config:
+    issuer: https://secureguard.example.com/dex
+auth:
+  oidc:
+    redirectUri: https://secureguard.example.com/api/auth/callback
 ```
 
 - **cert-manager:** cert-manager's Gateway integration issues a certificate for every listener that has a hostname, so the annotation in `gateway.annotations` is enough to get one Secret per listener under the default names above. Without an issuer annotation, create those Secrets yourself before the install.

@@ -35,11 +35,29 @@ Please [contact sales](mailto:sales@kubermatic.com) to receive your credentials.
 Before you begin, ensure you have the following installed:
 *   [Docker Engine](https://docs.docker.com/engine/install/) 24+
 *   [Helm](https://helm.sh/docs/intro/install/)
-*   A running Kubernetes cluster (e.g., [kind](https://kind.sigs.k8s.io/), [minikube](https://minikube.sigs.k8s.io/), or Docker Desktop Kubernetes)
+*   [kind](https://kind.sigs.k8s.io/) and `kubectl`. This walkthrough creates a local kind cluster and reaches the dashboard and Dex through NodePorts, so no Ingress is needed.
 
 ## Quickstart Deployment
 
-1. **Create the Pull Secret**
+1. **Create a kind Cluster**
+   Save this config as `kind-config.yaml`. It maps the dashboard (30080) and Dex (30556) NodePorts to your machine:
+   ```yaml
+   kind: Cluster
+   apiVersion: kind.x-k8s.io/v1alpha4
+   nodes:
+     - role: control-plane
+       extraPortMappings:
+         - containerPort: 30080
+           hostPort: 30080
+         - containerPort: 30556
+           hostPort: 30556
+   ```
+   Then create the cluster:
+   ```bash
+   kind create cluster --name secureguard --config kind-config.yaml
+   ```
+
+2. **Create the Pull Secret**
    SecureGuard's images are served from a private Quay repository, so the chart needs registry credentials before it can pull.
    ```bash
    kubectl create namespace secureguard-system
@@ -50,46 +68,62 @@ Before you begin, ensure you have the following installed:
      --docker-password='<robot-token>'
    ```
 
-2. **Install the Helm Chart**
+3. **Install the Helm Chart**
    Deploy the chart directly from the Kubermatic Quay.io registry into your cluster under the `secureguard` release name. The chart will automatically install all required Custom Resource Definitions (CRDs) for the External Secrets Operator.
+
+   The dashboard reaches Dex at its issuer URL from inside the cluster, so the issuer uses the kind node's IP address. Your browser reaches Dex at `localhost:30556` instead, which `auth.oidc.dexPublicUrl` sets:
    ```bash
+   NODE_IP=$(docker inspect secureguard-control-plane \
+     --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')
+
    helm install secureguard oci://quay.io/kubermatic/helm-charts/secureguard \
      --namespace secureguard-system \
+     --set 'imagePullSecrets[0].name=secureguard-pull' \
+     --set 'global.imagePullSecrets[0].name=secureguard-pull' \
+     --set service.type=NodePort --set service.nodePort=30080 \
+     --set dex.service.type=NodePort --set dex.service.ports.http.nodePort=30556 \
+     --set dex.config.issuer=http://${NODE_IP}:30556/dex \
+     --set auth.oidc.dexPublicUrl=http://localhost:30556 \
+     --set auth.oidc.redirectUri=http://localhost:30080/api/auth/callback \
      --set auth.oidc.clientSecret="$(openssl rand -hex 32)" \
      --set dex.staticAdmin.enabled=true \
      --set openbao.enabled=true \
      --set openbao.server.dev.enabled=true \
-     --set openbao.oidc.enabled=false
+     --set openbao.init.enabled=false \
+     --set openbao.kubernetesAuth.enabled=false \
+     --set openbao.oidc.enabled=false \
+     --set openbao.server.ha.enabled=false \
+     --set openbao.server.standalone.enabled=true \
+     --set openbao.server.dataStorage.enabled=false \
+     --set openbao.server.auditStorage.enabled=false
    ```
 
-   This is a throwaway demo install. The OIDC client secret is required (the install fails without it), and the static admin and the bundled dev-mode OpenBao are both off by default and only enabled here for the walkthrough. OpenBao sign-in through Dex is switched off because the demo does not expose the OpenBao UI; with it on, the chart refuses to render unless `openbaoIngress.host` or `openbao.oidc.allowedRedirectURIs` provides a redirect URI. For a real deployment, use the [Production Install Example]({{< ref "../installation/#production-install-example" >}}).
+   This is a throwaway demo install. The OIDC client secret is required (the install fails without it), and the static admin and the bundled dev-mode OpenBao are both off by default and only enabled here for the walkthrough.
+
+   Dev-mode OpenBao starts initialized and unsealed, so the chart's init and config Jobs are switched off; the walkthrough uses ESO's `fake` provider and needs no OpenBao auth. The `openbao.server.*` settings run a single in-memory OpenBao pod with no volumes. OpenBao sign-in through Dex is switched off because the demo does not expose the OpenBao UI.
+
+   For a real deployment, use the [Production Install Example]({{< ref "../installation/#production-install-example" >}}).
 
    Omitting `--version` installs the latest published chart. To pin a specific
    release, add `--version <chart-version>` — see the
    [Upgrade Guides]({{< ref "../upgrade-guides/" >}}) before moving between versions.
 
-3. **Verify the Deployment**
+4. **Verify the Deployment**
    Ensure all pods have started and are reporting `Running` status:
    ```bash
    kubectl get pods -n secureguard-system
    ```
-   You should see pods for the backend proxy, the UI, Dex, the ESO controllers and, because this demo enables it, OpenBao.
+   You should see the dashboard pod (UI and backend proxy), Dex, the ESO controllers and, because this demo enables it, OpenBao.
 
 ## Navigating the Dashboard
 
 Once the deployment is up, you need to access the SecureGuard dashboard.
 
-1. **Port-Forward the Dashboard Service**
-   *Note: In production, you would configure an Ingress. For local testing, port-forwarding is sufficient.*
-   ```bash
-   kubectl port-forward svc/secureguard-ui 8080:80 -n secureguard-system
-   ```
+1. **Access the UI**
+   Open your browser and navigate to `http://localhost:30080`. The kind port mapping forwards it to the dashboard's NodePort; in production you would configure an Ingress or Gateway instead.
 
-2. **Access the UI**
-   Open your browser and navigate to `http://localhost:8080`.
-
-3. **Logging In via Dex**
-   Authentication is mandatory, so you are redirected to the Dex OIDC login page. The demo install above enabled the static admin user (`dex.staticAdmin.enabled=true`), which has the email `admin@secureguard.local` and an **auto-generated password**. The chart provisions no static admin by default. Retrieve the password from the `<release>-dex-admin` Secret:
+2. **Logging In via Dex**
+   Authentication is mandatory, so you are redirected to the Dex OIDC login page. The demo install above enabled the static admin user (`dex.staticAdmin.enabled=true`), which has the email `admin@secureguard.local` and an **auto-generated password**. The chart provisions no static admin by default. Retrieve the password from the `secureguard-dex-admin` Secret:
 
    ```bash
    kubectl get secret secureguard-dex-admin \
@@ -103,7 +137,7 @@ Once the deployment is up, you need to access the SecureGuard dashboard.
    Access is enforced per user: the proxy impersonates the logged-in user on every Kubernetes API request, so what you can see and do is governed by the RBAC bound to your user/groups. A user with no bindings can log in but sees `403` errors until granted access — see [User Authorization]({{< ref "../advanced-configuration/#user-authorization-rbac-via-impersonation" >}}).
    {{% /notice %}}
 
-4. **Grant the Admin User Access**
+3. **Grant the Admin User Access**
    The chart intentionally ships **no RBAC bindings for dashboard users** — without one, even the static admin sees only `403` errors. For this local walkthrough, bind `cluster-admin` to the static admin user:
 
    ```bash

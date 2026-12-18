@@ -51,7 +51,7 @@ It handles:
 
 By default, an OpenBao server starts in a **Sealed** state. It knows where to find the encrypted data, but it does not know how to decrypt it because it lacks the master key. There are three ways to unseal it:
 
-*   **Automated Self-Initialization (SecureGuard default)**: The chart runs `operator init` for you, splits the master key into Shamir key shares, unseals every node, and stores the key shares in the `<release>-openbao-keys` Kubernetes Secret — so no manual bootstrap is needed after `helm install`. The one-time root token is revoked immediately after setup and never persisted. **Back up that Secret**: it is the only way to unseal the cluster (or, for break-glass admin, to run `bao operator generate-root`). With this Shamir seal, a restarted pod comes back sealed and is re-unsealed on the next `helm upgrade` (or by an optional periodic CronJob).
+*   **Automated Self-Initialization (SecureGuard default)**: The chart runs `operator init` for you, splits the master key into Shamir key shares, unseals every node, and stores the key shares in the `<fullname>-openbao-keys` Kubernetes Secret ([`<fullname>`]({{< ref "../installation/#gateway-api-instead-of-ingress" >}}) is `<release>-secureguard`, or `<release>` if the release name already contains `secureguard`) — so no manual bootstrap is needed after `helm install`. The one-time root token is revoked immediately after setup and never persisted. **Back up that Secret**: it is the only way to unseal the cluster (or, for break-glass admin, to run `bao operator generate-root`). With this Shamir seal, a restarted pod comes back sealed and is re-unsealed by the unseal CronJob (on by default) or on the next `helm upgrade`.
 *   **Manual Unsealing**: Requires multiple operators to independently enter shards of the master key. This is the most controlled but impractical for cloud-native orchestration (e.g., if a pod simply restarts).
 *   **KMS Auto-Unseal**: OpenBao is configured with a cloud KMS (AWS KMS, GCP KMS, Azure Key Vault, or Transit). When a pod starts it reaches out to the KMS to decrypt itself — so it survives restarts with **no key shares stored in a Secret**. This is the higher-security production option; see [Installation → Automatic Unsealing with a KMS]({{< ref "../installation/#automatic-unsealing-with-a-kms-higher-security" >}}).
 
@@ -81,7 +81,7 @@ Do **not** edit `auth/oidc/role/secureguard` to add policies: the config Job rew
 
 ## Enabling OIDC Authentication
 
-The chart already configures OIDC sign-in when OpenBao and Dex are enabled and Dex is reachable from OpenBao. This section is for the cases where it did not (for example Dex was not reachable and OIDC was left unconfigured), or when you manage OpenBao yourself. It lets people sign in to the OpenBao web UI with their SecureGuard (Dex) login instead of tokens. An administrator with `kubectl` access to the cluster runs these steps once.
+The chart already configures OIDC sign-in when OpenBao and Dex are enabled and Dex is reachable from OpenBao. By default, an unreachable Dex fails the install or upgrade. OIDC is left unconfigured only when you set `openbao.config.reconcile.enabled=true` and keep `openbao.oidc.failOnUnreachable=false`; the reconcile CronJob then retries. This section is for that case, or when you manage OpenBao yourself. It lets people sign in to the OpenBao web UI with their SecureGuard (Dex) login instead of tokens. An administrator with `kubectl` access to the cluster runs these steps once.
 
 The commands below use these placeholders. Replace them with your own values before you run anything:
 
@@ -138,7 +138,7 @@ The commands also assume the default release name `secureguard` and the namespac
    {{% /notice %}}
 
    {{% notice note %}}
-   The role accepts only the `<release>-openbao-ops` ServiceAccount with a token whose audience is `openbao`. If the login is refused, the role may still be bound to the proxy account from an older chart version: see [Upgrade Guides]({{< ref "../upgrade-guides/#openbao-admin-role-moves-to-a-dedicated-account" >}}).
+   The role accepts only the `<fullname>-openbao-ops` ServiceAccount with a token whose audience is `openbao`. If the login is refused, the role may still be bound to the proxy account from an older chart version: see [Upgrade Guides]({{< ref "../upgrade-guides/#openbao-admin-role-moves-to-a-dedicated-account" >}}).
    {{% /notice %}}
 
 3. **Check whether OIDC is already enabled**
