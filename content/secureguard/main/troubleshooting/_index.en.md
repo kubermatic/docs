@@ -224,6 +224,31 @@ When an `ExternalSecret` fails to sync, ESO will update the `status` block of th
   2. Check agent logs: `kubectl logs -l app.kubernetes.io/component=sg-agent -n secureguard-system`.
   3. On the target cluster, inspect the ESO pods/events in the deployment namespace (image pull errors, RBAC denials).
 
+### ESODeployment Stuck in `Deleting` (`CleanupFailed`)
+- **Cause**: Before an ESODeployment is deleted, the SG Agent removes what it installed on the target cluster: the ESO and Reloader Deployments and ServiceAccounts, their RoleBindings, and the `eso-<name>` and `reloader-<name>` ClusterRoles and ClusterRoleBindings. The finalizer `agent.secureguard.io/cleanup` keeps the ESODeployment until that succeeds. If the target cluster cannot be reached, or the agent lacks the rights to delete there, the ESODeployment stays in `Deleting` with a `Cleanup` condition whose reason is `CleanupFailed`, and the agent retries every 10 seconds. The dashboard shows the condition message in a banner on the deployment's detail page.
+- **Resolution**:
+  1. Read the condition: `kubectl describe esodeployment <name> -n <namespace>`. If the cluster is only down for a while, restore the connection or the agent's rights there; the next retry finishes the deletion.
+  2. If the cluster will not come back, delete the ESODeployment without cleanup. Run this against the management cluster (the dashboard banner offers the same command to copy):
+
+     ```bash
+     kubectl annotate esodeployment <name> -n <namespace> agent.secureguard.io/skip-cleanup=true
+     ```
+
+     On its next pass the agent removes the finalizer and the ESODeployment is deleted. ESO, Reloader and their RBAC objects **stay installed** on the target cluster.
+  3. If the cluster comes back later, remove what stayed there yourself. The Deployments and ServiceAccounts are in the namespace of the deleted ESODeployment and carry the labels `app.kubernetes.io/managed-by=sg-agent` and `agent.secureguard.io/esodeployment=<name>`:
+
+     ```bash
+     kubectl delete deployment,serviceaccount -n <namespace> -l app.kubernetes.io/managed-by=sg-agent,agent.secureguard.io/esodeployment=<name>
+     kubectl delete clusterrolebinding eso-<name> reloader-<name> --ignore-not-found
+     kubectl delete clusterrole eso-<name> eso-<name>:leader-election reloader-<name> --ignore-not-found
+     ```
+
+     For the RoleBindings, list them with `kubectl get rolebindings -A -l app.kubernetes.io/managed-by=sg-agent,agent.secureguard.io/esodeployment=<name> -o wide` and delete only those whose subject is a ServiceAccount in `<namespace>`: an ESODeployment with the same name in another namespace carries the same labels.
+- **The annotation has no effect**:
+  - before a failed cleanup has been recorded: the agent acts on it only while the `Cleanup` condition is `False` with reason `CleanupFailed`. It does not check whether the cluster is reachable at that moment.
+  - for an ESODeployment without `spec.targetCluster`, or one that targets the auto-registered management cluster. The agent reaches that cluster with its own ServiceAccount, so fix the error in the condition instead. A management cluster that you registered through a kubeconfig Secret counts as a remote cluster.
+- **No annotation needed**: when the target cluster has been removed from SecureGuard, its ESODeployments are deleted without cleanup, and what the agent installed there stays. A cluster registered without the SG Agent has nothing to clean up: ESODeployments for it are refused.
+
 ### Unexpected Read-Only `eso-ext-*` Deployment Appeared
 - **Cause**: Not an error — the agent discovered an ESO installation it doesn't manage and represents it as an external, read-only ESODeployment.
 - **Resolution**: Nothing to fix. To bring the installation under SecureGuard management, remove the external install and create a managed ESODeployment.
