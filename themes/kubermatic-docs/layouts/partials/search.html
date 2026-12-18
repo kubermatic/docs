@@ -22,7 +22,7 @@
     </div>
   </dialog>
 </div>
-<script src="https://cdn.jsdelivr.net/npm/algoliasearch@4.11.0/dist/algoliasearch.umd.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/algoliasearch@4.11.0/dist/algoliasearch-lite.umd.js" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/instantsearch.js@4.33.1" defer></script>
 {{$jsSearchResource := resources.Get "js/search.js" | resources.ExecuteAsTemplate "js/search-pack.js" .}}
 {{partial "js-includes.html" (dict "resources" (slice $jsSearchResource) "outputFile" "/js/search-bundle.js" "attributes" (dict "defer" ""))}}
