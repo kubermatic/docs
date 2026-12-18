@@ -1,30 +1,13 @@
 {{$searchOptions := $.Param "searchOptions"}}
 
 var searchModule = (function() {
-  var getSearchOptions = function(searchField, searchResultsBox) {
+  var getSearchOptions = function(searchField, searchResultsBox, searchError, searchResults) {
     var searchFirstRun = true;
-    var searchError = searchResultsBox.querySelector('.search-error');
-    var searchResults = searchResultsBox.querySelector('.search-results');
     searchResults.hidden = true;
     var searchClient = algoliasearch(
       '{{$searchOptions.appId}}',
       '{{$searchOptions.searchKey}}'
     );
-    var requestSearch = searchClient.search.bind(searchClient);
-
-    searchClient.search = function(requests) {
-      var query = searchField.value;
-      return requestSearch(requests).catch(function(error) {
-        if (searchField.value === query && query) {
-          searchError.textContent = 'Search is unavailable. Please try again.';
-          searchError.hidden = false;
-          searchResults.hidden = true;
-          searchResultsBox.setAttribute('aria-busy', 'false');
-          searchResultsBox.classList.remove('search-results-box--hide');
-        }
-        throw error;
-      });
-    };
 
     var options = {
       searchClient: searchClient,
@@ -77,15 +60,24 @@ var searchModule = (function() {
   }
 
   var initSearchProvider = function(searchField, searchResultsBox, clearButton) {
-    var search = instantsearch(getSearchOptions(searchField, searchResultsBox));
+    var searchError = searchResultsBox.querySelector('.search-error');
+    var searchResults = searchResultsBox.querySelector('.search-results');
+    var search = instantsearch(getSearchOptions(searchField, searchResultsBox, searchError, searchResults));
 
     search.on('error', function(error) {
       console.error('Search request failed:', error);
+      searchResultsBox.setAttribute('aria-busy', 'false');
+      if (searchField.value) {
+        searchError.textContent = 'Search is unavailable. Please try again.';
+        searchError.hidden = false;
+        searchResults.hidden = true;
+        searchResultsBox.classList.remove('search-results-box--hide');
+      }
     });
     search.on('render', function() {
       if (search.helper.lastResults && search.helper.lastResults.query === searchField.value) {
-        searchResultsBox.querySelector('.search-error').hidden = true;
-        searchResultsBox.querySelector('.search-results').hidden = !searchField.value;
+        searchError.hidden = true;
+        searchResults.hidden = !searchField.value;
         searchResultsBox.setAttribute('aria-busy', 'false');
       }
     });
@@ -160,7 +152,11 @@ var searchModule = (function() {
 
     trigger.addEventListener('focus', openSearch);
     trigger.addEventListener('click', openSearch);
-    if (document.activeElement === trigger) openSearch();
+    trigger.addEventListener('keydown', function(event) {
+      if (event.isComposing || (event.key !== 'Enter' && event.key !== ' ')) return;
+      event.preventDefault();
+      openSearch();
+    });
     dialog.addEventListener('cancel', function(event) {
       event.preventDefault();
       closeSearch();
@@ -170,7 +166,10 @@ var searchModule = (function() {
     });
 
     document.addEventListener('keydown', function(e) {
-      if ((e.ctrlKey || e.metaKey) && e.key === '/') {
+      var target = e.target;
+      var isEditing = target instanceof HTMLElement &&
+        (target.isContentEditable || target.matches('input, textarea, select, [role="textbox"]'));
+      if (!isEditing && (e.ctrlKey || e.metaKey) && e.key === '/') {
         e.preventDefault();
         openSearch();
       }
