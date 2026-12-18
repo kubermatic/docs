@@ -399,6 +399,8 @@ interface — the wire contract and auth are identical.
   (e.g. materialized by a central ESO). The `secretStoreRef.namespace` is the
   lookup namespace and the request key is the Secret name. Lean image, no ESO
   dependency.
+
+`secretStoreRef.namespace` is required for both `SecretStore` and `ClusterSecretStore` and has no default. The broker no longer falls back to the `default` namespace: an exposed store without a namespace is not served (requests for it return `404`) and the `FederationServer` reports `Degraded`.
 - **Live — ESO providers (`secureguard-federation-eso`):** imports **all** ESO
   providers and resolves on demand directly against the backend (Vault/AWS/GCP/…)
   with **nothing at rest**. The broker reads the ESO `SecretStore`/

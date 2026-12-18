@@ -16,11 +16,12 @@ OCI-based Helm charts do not require `helm repo add` or `helm repo update`. Simp
 {{% /notice %}}
 
 1. **Review the Release Notes** published with each chart release on the [Kubermatic Quay.io registry](https://quay.io/repository/kubermatic/helm-charts) and in the SecureGuard changelog for any breaking changes or manual migration steps.
-2. **Take an OpenBao snapshot** (see below) — this is mandatory, not optional.
-3. **Execute the Upgrade**, passing your custom `values-production.yaml` file to preserve your HA, ingress, and IDP configurations.
+2. **Take an OpenBao snapshot** (see below) — this is mandatory, not optional, if you run the bundled OpenBao. Also read the [secure-defaults notes](#0100--secure-chart-defaults-action-required) below: some upgrades now fail until you set new values.
+3. **Execute the Upgrade**, passing your own values file (for example the `values-secureguard.yaml` from the [production install example]({{< ref "../installation/#production-install-example" >}})) to preserve your HA, ingress, and IDP configurations. The chart does not ship a `values-production.yaml`.
    ```bash
    helm upgrade secureguard oci://quay.io/kubermatic/helm-charts/secureguard \
-     -f values-production.yaml \
+     -f values-secureguard.yaml \
+     --set auth.oidc.clientSecret='<oidc-client-secret>' \
      --namespace secureguard-system
    ```
 4. **Verify**: all pods `Running`, dashboard reachable, OpenBao unsealed, a spot-check ExternalSecret still `Synced`.
@@ -89,7 +90,7 @@ Test the restore procedure regularly on a scratch cluster — a backup that has 
 When Helm updates the OpenBao StatefulSet image version, Kubernetes will perform a rolling restart of the OpenBao pods.
 
 *   **HA Clusters (Raft)**: The rolling restart must be monitored carefully. When a pod restarts, it will trigger leader election. Ensure that the cluster remains quorate during the roll.
-*   **Shamir self-init (default)**: A restarted pod comes back **sealed**. The self-initialization hook Job re-runs on every `helm upgrade` and re-unseals every node automatically, so a normal upgrade recovers on its own. Between upgrades, a crashed or rescheduled pod stays sealed until the next upgrade — enable `openbao.init.unsealCronJob.enabled=true` for automatic periodic re-unseal, or switch to KMS auto-unseal for full restart resilience.
+*   **Shamir self-init (default)**: A restarted pod comes back **sealed**. The self-initialization hook Job re-runs on every `helm upgrade` and re-unseals every node automatically, so a normal upgrade recovers on its own. Between upgrades, the unseal CronJob (`openbao.init.unsealCronJob.enabled`, on by default) re-unseals a crashed or rescheduled pod within one schedule interval (5 minutes by default). With the CronJob turned off, the pod stays sealed until the next upgrade. KMS auto-unseal needs neither.
 *   **KMS Auto-Unseal**: If you have configured KMS auto-unseal (`openbao.init.enabled=false` + a `seal` stanza), the pods will automatically unseal and rejoin the cluster upon starting — no operator intervention needed.
 *   **Fully manual unseal**: If you run without self-init or KMS, you must manually execute the `bao operator unseal` commands on each newly started pod *before* the StatefulSet controller proceeds to the next one.
 
@@ -133,13 +134,207 @@ The React UI and **Go proxy** are stateless applications deployed as standard Ku
 
 ### Upgrading the SG Agent Controller
 
-The SG Agent Controller (`agent/`) is a Go controller-runtime binary deployed as a Kubernetes Deployment. It follows the same rolling update pattern as the proxy — Helm will perform a standard rolling rollout of the new ReplicaSet. No special migration steps are required; the controller is stateless and will automatically resume reconciliation of SGAgent and ESODeployment resources after restart.
+The SG Agent Controller (`agent/`) is a Go controller-runtime binary deployed as a Kubernetes Deployment. It follows the same rolling update pattern as the proxy — Helm will perform a standard rolling rollout of the new ReplicaSet. Running more than one replica needs `sgAgent.leaderElect=true` (see [More than one SG Agent replica requires leader election](#more-than-one-sg-agent-replica-requires-leader-election-action-required)). Otherwise no special migration steps are required; the controller is stateless and will automatically resume reconciliation of SGAgent and ESODeployment resources after restart.
 
 ## Version-Specific Notes
 
 Always check the release notes of the exact chart version you are moving to.
 
-### Releases after 0.9.0 — sign-out, Dex restart, service accounts and PodDisruptionBudget (action required)
+### 0.10.0 — secure chart defaults (action required)
+
+These changes remove insecure defaults from the chart. Several make `helm install` or `helm upgrade` **fail** until you set a value, so read this section **before** you upgrade, and run the upgrade against a non-production copy first. All of them ship in 0.10.0; also read the [other 0.10.0 changes](#0100--sign-out-dex-restart-service-accounts-and-poddisruptionbudget-action-required) below.
+
+Quick checklist for an existing release:
+
+1. Set `auth.oidc.clientSecret` (or `auth.existingSecret`).
+2. If you sign in with the chart's static Dex admin, set `dex.staticAdmin.enabled=true`; otherwise configure a Dex connector.
+3. If the release runs the bundled OpenBao, set `openbao.enabled=true`.
+4. Remove the values that no longer exist (see below).
+5. Stop passing `-f values-production.yaml`; the file is gone.
+6. Decide who gets access in OpenBao, and whether you want the reconcile CronJob.
+7. Rename any reference to the Gateway listener `https` and create or issue the per-host certificate Secrets, if you use a chart-created Gateway with HTTPS.
+8. Remove `eso.installCRDs=false` (use `external-secrets.installCRDs`), do not switch `external-secrets.installCRDs` to `false` in the same upgrade that first installs this version, and plan the manual ESO CRD cleanup if you ever uninstall.
+9. Run `helm upgrade` with `--timeout 10m` or more. If you use KMS auto-unseal, keep `openbao.init.enabled=false`; the unseal CronJob is not needed then.
+
+#### OIDC client secret is required
+
+- **Who is affected:** every install and upgrade that sets neither `auth.oidc.clientSecret` nor `auth.existingSecret`. Such an install previously rendered an empty client secret, so the proxy started without one and OIDC login could not work. The proxy binary also lost its built-in default client secret and refuses to start without `OIDC_CLIENT_SECRET`.
+- **Error:** `auth.oidc.clientSecret is required (or set auth.existingSecret)`
+- **Fix:** set a value, for example `--set auth.oidc.clientSecret="$(openssl rand -hex 32)"`, or reference your own Secret with `auth.existingSecret` (then add the matching `SECUREGUARD_OIDC_CLIENT_SECRET` entry to `dex.envVars`; the chart prints the snippet if it is missing). Keep the value and pass the same one on later upgrades.
+
+#### Dex static admin and password database are off by default
+
+- **Who is affected:** releases that signed in with the built-in `admin@secureguard.local` user, and any install with Dex enabled and no other login method.
+- **Error:** `Dex has no login method: nobody could sign in. Set dex.config.connectors (recommended), or dex.staticAdmin.enabled=true for a demo, or dex.config.enablePasswordDB=true with dex.config.staticPasswords. To use your own IdP instead, set dex.enabled=false and auth.oidc.issuerUrl.`
+- **Fix:** configure a connector in `dex.config.connectors` (recommended). For a demo only, set `dex.staticAdmin.enabled=true`. Releases that relied on the default admin must set `dex.staticAdmin.enabled=true` **before** upgrading, or sign-in stops working. The check does not apply when `dex.enabled=false`. See [Security Hardening → Static Admin User]({{< ref "../security-hardening/#static-admin-user" >}}).
+
+#### OpenBao opt-in and no default ESO store
+
+- **Who is affected:** every release that runs the bundled OpenBao, and every release that used the `openbao-backend` ClusterSecretStore.
+- **What changed:** `openbao.enabled` now defaults to `false`. The chart no longer creates the `openbao-backend` ClusterSecretStore, the `eso-read` policy or the `eso-role` Kubernetes-auth role in OpenBao (the KV v2 mount at `secret/` is still enabled). ESO and OpenBao are independent now: create your own store and your own OpenBao role. The values `eso.vaultSecretStore`, `openbao.kubernetesAuth.roleName`, `.policies`, `.serviceAccounts`, `.namespaces` and `openbao.publicUrl` were removed.
+- **Upgrade guard error:** upgrading a release that already runs the bundled OpenBao without `openbao.enabled=true` would delete its StatefulSet, so the chart refuses:
+  `Release "<release>" already runs the bundled OpenBao (StatefulSet "<name>"), and openbao.enabled is now false by default, so this upgrade would remove it.` followed by the two ways out. To keep OpenBao, set `openbao.enabled=true` in your values. To remove it on purpose, set `openbao.allowRemoval=true`. The chart does not delete the persistent volume claims or the `<release>-openbao-keys` Secret; the claims also survive the StatefulSet's deletion unless you set `openbao.server.persistentVolumeClaimRetentionPolicy.whenDeleted: Delete`.
+- **Removed-values error:** `<values> has/have been removed. The chart no longer creates the openbao-backend ClusterSecretStore or the eso-read policy and eso-role; create your own SecretStore and OpenBao role for External Secrets Operator, and remove these values.` Delete those keys from your values file.
+- **Caveats:**
+  - The upgrade guard uses Helm's `lookup`, which returns nothing under `helm template`, `helm upgrade --dry-run=client`, and in GitOps tools that render the chart offline (for example Argo CD or Flux rendering without cluster access). In those setups **there is no guard**: the render succeeds and the OpenBao StatefulSet is removed when the manifests are applied. Set `openbao.enabled=true` explicitly in your values **before** you move such a release to the new chart.
+  - The removed-values check runs only when `openbao.enabled=true`. With OpenBao off, a leftover `eso.vaultSecretStore` or similar key is ignored without an error, so clean your values file anyway.
+- **What stays behind:** the chart does not delete what an earlier release created. The `eso-read` policy and `eso-role` in OpenBao stay, so the ESO ServiceAccount keeps read access to `secret/*`, and the `openbao-backend` ClusterSecretStore stays in the cluster. Once your own store and role are in place, remove them if you do not want that access:
+  ```bash
+  bao delete auth/kubernetes/role/eso-role
+  bao policy delete eso-read
+  kubectl delete clustersecretstore openbao-backend
+  ```
+- To keep a dashboard link on your own store, annotate it with `secureguard.io/external-url` set to an `http(s)` URL.
+
+#### OpenBao OIDC users get only the default policy
+
+- **Who is affected:** users who sign in to OpenBao through Dex. The chart no longer writes the `secureguard-user` policy, which let every signed-in user read and list all secrets under `secret/`. The OIDC role `auth/oidc/role/secureguard` now grants only OpenBao's built-in `default` policy, and the config Job verifies that.
+- **Fix:** after the upgrade, give people access yourself: create your own OIDC role (for example with `bound_claims` on a Dex group), or attach policies to the user's identity entity or group in OpenBao. **Do not edit `auth/oidc/role/secureguard`**: the config Job rewrites it on every install and upgrade, which resets it to `default`. See [OpenBao User Guide → Granting users access]({{< ref "../openbao-basics/#granting-users-access" >}}).
+- **Leftover policy:** an existing OpenBao keeps the `secureguard-user` policy that an earlier release wrote. The chart does not delete it. If nothing of yours uses it, delete it: `bao policy delete secureguard-user`.
+
+#### OpenBao reconcile CronJob is opt-in and create-only; dev mode cannot be exposed
+
+- **Reconcile CronJob:** `openbao.config.reconcile.enabled` now defaults to `false`, so the chart renders no `<release>-openbao-config-reconcile` CronJob unless you set it to `true`. When it is on, it only **creates what is missing** (Kubernetes auth config, the `admin` policy and chart admin role, the OIDC config and the OIDC role) and leaves existing objects alone, so your edits in OpenBao are no longer overwritten every few minutes. The post-install/upgrade hook Job still writes the chart's values on every install and upgrade.
+- **Stricter install hook:** with the CronJob off, the post-install hook fails the release when OpenBao cannot reach Dex within `openbao.oidc.discoveryTimeoutSeconds` (default 60), and the release fails (on install Helm reports `INSTALLATION FAILED: failed post-install`). Raise the timeout, or make Dex reachable first (DNS and certificate ready). With the CronJob on, `openbao.oidc.failOnUnreachable` (default `false`) decides: the release succeeds and the CronJob retries, failing its runs until OIDC is configured.
+- **Dev mode guard:** the chart no longer renders `openbao.server.dev.enabled` together with an Ingress, a Gateway route, the sub-chart's own ingress or route, a `LoadBalancer` Service, `hostNetwork` or `openbao.extraObjects`. The error reads `openbao.server.dev.enabled cannot be combined with <setting>: dev-mode OpenBao is unsealed with a well-known dev root token and must stay cluster-internal. Disable dev mode or remove the exposure.` Disable dev mode or remove the exposure; `NodePort` remains allowed. There is no override.
+
+#### OpenBao admin role moves to a dedicated account
+
+- **Who is affected:** installs that use the bundled OpenBao and initialised it with an earlier chart version. New installs are not affected. The chart now binds the `secureguard-admin` Kubernetes-auth role to the `<release>-openbao-ops` ServiceAccount with audience `openbao`, instead of the proxy ServiceAccount. The init Job writes that role only on the first initialisation, so an existing install keeps the old binding until you rebind it.
+- **What you will see:** `helm upgrade` fails in the post-upgrade config hook. The Job log (`kubectl -n <namespace> logs job/<release>-openbao-config`) shows `Kubernetes-auth login as role secureguard-admin failed` followed by the exact commands for your release. The Job keeps retrying until the Helm timeout, so the failure can take several minutes to appear.
+- **Fix:** the root token was revoked at init, so first log in with the account the role is still bound to (the proxy ServiceAccount, shown in the Job log), then rebind the role with the token that returns. Run these from a shell with `bao` pointed at your OpenBao (for example inside the pod with `kubectl exec`):
+
+  ```shell
+  kubectl -n <namespace> create token <proxy-serviceaccount> | bao write -field=token auth/kubernetes/login role=secureguard-admin jwt=-
+  export BAO_TOKEN=<the token printed above>
+  bao write auth/kubernetes/role/secureguard-admin \
+    bound_service_account_names=<release>-openbao-ops bound_service_account_namespaces=<namespace> \
+    audience=openbao token_policies=admin token_ttl=15m token_max_ttl=15m token_no_default_policy=true
+  ```
+
+  Then run `helm upgrade` again. Use the command printed in your own Job log if it differs (for example if you changed `openbao.kubernetesAuth.chartRole.policies`). If you no longer have a way to log in, generate a break-glass token with `bao operator generate-root` and the stored unseal keys.
+- **If the init Job fails to write the role:** a failed write now fails the Job with `could not write ... the Kubernetes-auth bootstrap is incomplete`. The root token existed only inside that Job, so nobody can use it, but it is still valid and does not expire. Generate a root token with `bao operator generate-root`, write the object by hand, then find the orphaned root token with `bao list auth/token/accessors` and revoke it with `bao token revoke -accessor`.
+
+#### OpenBao sign-in uses its own Dex client; the CLI callback is opt-in (action required)
+
+- **Who is affected:** installs with the bundled OpenBao and Dex (`openbao.enabled=true`, `dex.enabled=true`, `openbao.oidc.enabled=true`, the default for OIDC).
+- **What changes:**
+  - Dex gets a second static client, `openbao.oidc.clientId` (default `openbao`). OpenBao's OIDC configuration and the `secureguard` role use that client and the audience `openbao` instead of the dashboard's `secureguard`. The config hook rewrites both on `helm upgrade`.
+  - The client secret is generated into the `<fullname>-openbao-oidc` Secret, key `openbao-oidc-client-secret`. It is kept on uninstall and reused on upgrade. With `auth.existingSecret`, add the key named by `auth.existingSecretKeys.openbaoOidcClientSecret` to that Secret first, and add a `dex.envVars` entry named `SECUREGUARD_OPENBAO_OIDC_CLIENT_SECRET` that reads that key from the same Secret; the render fails without it.
+  - Dex restarts during the upgrade, before the OpenBao config hook runs.
+  - If `openbao.oidc.clientId` equals `auth.oidc.clientId` or a client in `dex.config.staticClients`, the chart fails to render with a message naming the clash; choose another id.
+  - `http://localhost:8250/oidc/callback` is no longer allowed on the OpenBao Dex client or role. The UI callback is still added from `openbaoIngress.host`, and from `gateway.hostnames.openbao` when the chart creates an HTTPS Gateway and `routes.openbao.enabled` is true.
+  - OpenBao rejects an OIDC role without a redirect URI, so the chart now fails the render when OpenBao OIDC is on with Dex and neither `openbaoIngress.host` nor `openbao.oidc.allowedRedirectURIs` is set. The error names both and `openbao.oidc.enabled=false`. If you relied on the CLI callback alone, set one of these before upgrading.
+  - The role is always written with `allowed_redirect_uris`, so an upgrade replaces the list on the existing role and the old CLI callback is removed from it.
+- **Fix:** if you sign in with `bao login -method=oidc`, add the callback to your values and upgrade again:
+
+  ```yaml
+  openbao:
+    oidc:
+      allowedRedirectURIs: ["http://localhost:8250/oidc/callback"]
+  ```
+
+  Entries must be absolute `http` or `https` URIs without quotes, `$`, backticks or backslashes; anything else fails the render. Any process on the user's machine that listens on port 8250 can receive an authorization code, so allow it only where you need it. If you configured OpenBao's OIDC by hand, point it at the new client: see [OpenBao User Guide]({{< ref "../openbao-basics/" >}}).
+
+#### OpenBao bootstrap token for installs without the init Job
+
+- **Who is affected:** installs with the bundled OpenBao and `openbao.init.enabled=false` (for example KMS auto-unseal).
+- **What changes:** the chart no longer assumes the root token `root`. For the first bootstrap, create a Secret that holds an OpenBao admin token in the release namespace and set `openbao.config.tokenSecret.name` (and `key`, default `token`). The config hook Job then enables Kubernetes auth if needed and writes the `admin` policy and the `secureguard-admin` role, bound to the `<release>-openbao-ops` ServiceAccount. Without the Secret the hook logs in as the `<release>-openbao-ops` ServiceAccount, so the role must already exist; a first bootstrap fails with a message that points to this setting. The reconcile CronJob never gets the token.
+- **Handle the token as an admin credential:** the proxy Role, the agent and federation Roles (when enabled) and the bundled ESO controller can read Secrets in the release namespace; the ESO controller reads them cluster-wide unless you set `external-secrets.scopedRBAC=true`. Create the Secret right before the install, delete it afterwards and unset `openbao.config.tokenSecret.name`. If you delete the Secret and leave the value set, the hook falls back to the ServiceAccount login.
+- **Existing installs:** with the token set, the hook overwrites an existing `admin` policy and `secureguard-admin` role, so a role that is still bound to the proxy account is rebound to the ops account. This also resets any manual change to that policy or role. Without the token, the hook leaves the role alone: use the rebind steps in [OpenBao admin role moves to a dedicated account](#openbao-admin-role-moves-to-a-dedicated-account).
+
+#### More than one SG Agent replica requires leader election (action required)
+
+- **Who is affected:** anyone who sets `sgAgent.replicaCount` above `1` without `sgAgent.leaderElect=true`. Without leader election every replica reconciles the same ESODeployments, so the chart now fails the render instead of deploying it.
+- **Fix:** set `sgAgent.leaderElect=true`, or set `sgAgent.replicaCount=1`.
+- **Rollout:** with leader election off (the default), the agent Deployment now rolls out with `maxSurge: 0` and `maxUnavailable: 1`, so the old agent stops before the new one starts. To use your own update strategy, set `sgAgent.strategy`. If you switch an existing agent Deployment to `Recreate` on a release installed with Helm 4 (server-side apply), run that upgrade once with `helm upgrade --server-side=false`.
+- **Scheduling:** `sgAgent` and `federation` now have their own `nodeSelector`, `tolerations`, `affinity`, `priorityClassName`, `topologySpreadConstraints` and `terminationGracePeriodSeconds` values. The top-level keys apply to the dashboard only.
+
+#### Gateway HTTPS listeners are per hostname (action required)
+
+- **Who is affected:** installs with `gateway.enabled=true`, `gateway.create=true` and `gateway.listeners.https.enabled=true`.
+- **What changed:** the chart used to render one hostname-less HTTPS listener named `https` for up to three hosts, so cert-manager's Gateway integration, which skips listeners without a hostname, issued nothing. It now renders one listener per distinct host of an enabled route: `https-dashboard`, `https-dex` (only when Dex has its own host) and `https-openbao`, each with its hostname and its own certificate Secret. Each HTTPRoute attaches to the listener of its host.
+- **What you must do:** change anything of your own that references the listener name `https` (your HTTPRoutes, policies) to the new names. If `gateway.listeners.https.certificateRefs` is empty, create the Secrets `<fullname>-dashboard-tls`, `<fullname>-dex-tls` and `<fullname>-openbao-tls` (only those for listeners that are rendered), or let cert-manager issue them from `gateway.annotations`. A `certificateRefs` value you already set is applied to every listener unchanged. Details: [Installation → Gateway API]({{< ref "../installation/#gateway-api-instead-of-ingress" >}}).
+- **Render failure:** with HTTPS on and no enabled route with a hostname, the render now fails instead of producing a Gateway with no TLS listener.
+
+#### `helm uninstall` keeps the ESO CRDs; `eso.installCRDs` is removed (action required)
+
+- **Old behaviour:** the `external-secrets` sub-chart only reads values under its own name, so the old `eso.installCRDs` was never read. The ESO CRDs were always installed without `helm.sh/resource-policy: keep`, so `helm uninstall` deleted them and, with them, every ExternalSecret, SecretStore, ClusterSecretStore and PushSecret in the cluster.
+- **New behaviour:** the chart sets `external-secrets.crds.annotations` to `helm.sh/resource-policy: keep`, so `helm uninstall` leaves the ESO CRDs and every custom resource of those kinds in the cluster. To remove them, follow [Uninstalling]({{< ref "../installation/#uninstalling" >}}).
+- **Values:** `eso.installCRDs` is removed. Setting it to `false` **fails the render** with a message naming `external-secrets.installCRDs`; `true` is accepted, because it is what the sub-chart does anyway and `helm upgrade --reuse-values` carries it over from the previous release. Set `external-secrets.installCRDs` instead. `eso.enabled` stays: it is the switch for the bundled ESO. Every other value of the ESO sub-chart goes under `external-secrets.*` (for example `external-secrets.resources`), not under `eso.*`.
+- **Resources:** the three bundled ESO Deployments (controller, webhook, cert controller) now request `10m` CPU and `32Mi` memory, with no limits. Override them under `external-secrets.resources`, `external-secrets.webhook.resources` and `external-secrets.certController.resources`.
+- **Existing releases:** the annotation is added to the CRDs on the next `helm upgrade`. Until then, an uninstall still deletes them.
+- **Two steps if you manage the CRDs yourself:** do not set `external-secrets.installCRDs=false` in the same upgrade that first installs this version. Helm then removes the CRDs of the older release, and every ExternalSecret, SecretStore, ClusterSecretStore and PushSecret goes with them. Upgrade once with `external-secrets.installCRDs=true` (the default), then set it to `false` in a later upgrade.
+- **Reinstalling:** the kept CRDs still name the release that installed them. Installing again with the same release name and namespace works and Helm adopts them. Installing under a different release name or namespace is refused with `invalid ownership metadata` until you delete the CRDs, as described in [Uninstalling]({{< ref "../installation/#uninstalling" >}}).
+- **Before `helm uninstall`:** delete your ExternalSecrets while ESO still runs. They carry a finalizer that only the ESO controller clears, so deleting a namespace that still holds one, after the uninstall, hangs.
+
+#### OpenBao Dex discovery with a private CA
+
+- **Who is affected:** nobody has to act. New optional values `openbao.oidc.discoveryCA.existingSecret` and `openbao.oidc.discoveryCA.key` (default `ca.crt`) let OpenBao trust a private CA for the Dex issuer. See [Installation → Dex issuer with a private CA]({{< ref "../installation/#dex-issuer-served-by-a-private-ca" >}}). With the value unset, the rendered config Job, CronJob and script are unchanged.
+
+#### OpenBao init Job is bounded and the unseal CronJob is on by default (action required)
+
+- **Who is affected:** installs that let the chart initialise OpenBao (`openbao.enabled=true`, `openbao.init.enabled=true`, not dev mode).
+- **Unseal CronJob on by default:** `openbao.init.unsealCronJob.enabled` now defaults to `true`, so the chart renders the CronJob and the read-only Role that lets it read the unseal-keys Secret. The OpenBao StatefulSet uses the `OnDelete` update strategy and a Shamir-sealed node comes back sealed, so a restarted Raft node used to stay sealed until the next `helm upgrade`. The CronJob (schedule `*/5 * * * *` by default) unseals it. It is not needed with KMS auto-unseal (use `openbao.init.enabled=false`, as before; the CronJob is not rendered then). It is never rendered in dev mode.
+- **The init Job fails instead of hanging:** it runs once (`backoffLimit: 0`) with a 10 minute deadline (`activeDeadlineSeconds: 600`), and every wait inside it has its own limit. Run `helm install` and `helm upgrade` with `--timeout 10m` or more, because the hook is part of the Helm operation and a shorter timeout can end the operation before the Job finishes or reports its error.
+- **It refuses to overwrite unseal keys:** if OpenBao is not initialised but the unseal-keys Secret already holds key shares, the Job stops and does not initialise. If OpenBao is initialised but the Secret is missing or holds no shares, the Job stops with restore instructions. Both messages and their recovery steps are in [Troubleshooting → OpenBao Issues]({{< ref "../troubleshooting/#openbao-init-job-fails-error-lines" >}}).
+- **Root token:** it is now revoked after every first initialisation, including when the Kubernetes auth bootstrap is off. A failed bootstrap step stops the Job before the revoke, so the root token stays valid until you revoke it by hand (see the failed-write note above).
+- **Order inside the Job:** it unseals node 0, waits for it to be active, bootstraps Kubernetes auth and revokes the root token, and only then unseals the other nodes. The token exists only in the Job, so a slow or stuck node no longer leaves it unrevoked. If a later node fails to unseal, the Job exits non-zero with the bootstrap already done; the next run, or the unseal CronJob, unseals the rest from the stored shares.
+- **Rollback:** set `openbao.init.unsealCronJob.enabled=false` to return to unsealing on `helm upgrade` only.
+
+#### NetworkPolicies for Dex and OpenBao are on by default (action required)
+
+- **Who is affected:** installs with the bundled OpenBao or Dex, on a CNI plugin that enforces NetworkPolicy. On a CNI that does not, nothing changes.
+- **What changed:** the chart now creates an ingress-only NetworkPolicy for OpenBao and one for Dex, even with `networkPolicy.enabled=false`. OpenBao accepts connections only from its own servers, the chart's init, config and unseal pods, the `helm test` pod and External Secrets Operator controllers. Dex accepts only its HTTP port 5556. See [Security Hardening → Network Policies]({{< ref "../security-hardening/#network-policies" >}}).
+- **What breaks:** any other client of OpenBao (Reloader, Prometheus, an ESO whose pods do not carry the `app.kubernetes.io/name: external-secrets` label) and any scrape of Dex's metrics port 5558.
+- **Fix:** add the client under `networkPolicy.openbao.extraIngress` or `networkPolicy.dex.extraIngress` before you upgrade. To roll back, set `networkPolicy.openbao.enabled=false` and `networkPolicy.dex.enabled=false`.
+- **Also:** with `networkPolicy.enabled=true`, the dashboard policy now allows egress to the in-cluster Dex. Before, an enforcing CNI blocked it and sign-in failed.
+
+#### Dex runs as a non-root user; more default resource requests and a proxy liveness probe
+
+- **Dex:** the Dex pod runs as user and group `1001` with `runAsNonRoot`, the `RuntimeDefault` seccomp profile, no privilege escalation and all capabilities dropped. UID `1001` is the user of the upstream Dex image. **If you mirror Dex under another user, set `dex.podSecurityContext.runAsUser` and `runAsGroup` to match,** or the pod does not start. Dex also requests `10m` CPU and `64Mi` memory with a `256Mi` memory limit (no CPU limit). Override them under `dex.resources`.
+- **Reloader** requests `10m` CPU and `32Mi` memory, with no limits (`reloader.resources`).
+- **Dashboard and proxy:** new `dashboard.resources` and `proxy.resources`. Empty, the shared `resources` still applies; a value replaces it instead of merging with it.
+- **Proxy liveness probe:** the proxy now restarts when `/healthz` stops answering (`proxy.livenessProbe`; set it to `{}` to turn it off). `/healthz` does not depend on Dex or the Kubernetes API, so an outage of either does not restart the proxy.
+- **CRD install hook:** the pre-install Job now has a 600 second deadline (`activeDeadlineSeconds`), requests `10m` CPU and `64Mi` memory (`crds.resources`), and a failed run stays for 24 hours so you can read its log.
+
+#### Narrower chart permissions for federation and the SG Agent
+
+- **Federation:** the `<release>-federation` Role, which lets the broker read Secrets in the release namespace, is created only for the interim Kubernetes-Secret resolver. With `federation.eso.enabled=true` the broker never reads Secrets there, so the Role and its RoleBinding are no longer rendered.
+- **SG Agent leader election:** with `sgAgent.leaderElect=true` the agent no longer holds Lease permissions in every namespace. It can create Leases and read and update only its own Lease (`sg-agent-leader.secureguard.io`) in the release namespace. No action is needed.
+- **Not changed yet:** the agent's write permissions on the roles and bindings of the ESO it manages are still broad. This is tracked in [#720](https://github.com/kubermatic/secureguard-ee/issues/720).
+
+#### SESSION_SECRET must be at least 32 bytes (action required)
+
+- **Who is affected:** anyone who sets `auth.sessionSecret` by hand, or sets `SESSION_SECRET` on the proxy directly, to a value shorter than 32 bytes. Chart-generated secrets are already 32 bytes.
+- **What changed:** the proxy refuses to start with a shorter `SESSION_SECRET`, and the chart refuses a hand-set `auth.sessionSecret` that short.
+- **Fix:** set a longer value before you upgrade, for example `openssl rand -hex 32`. Changing it signs every user out.
+- **Also:** proxy `502` responses no longer include the upstream error text, the proxy logs a warning at startup when session cookies are not `Secure`, and a login whose session cannot be saved now fails with an error instead of returning to the login page.
+
+#### The SG Agent deploys ESO only from allowed image repositories (action required)
+
+- **Who is affected:** anyone whose `ESODeployment` sets `spec.image.repository` to a mirror, and anyone with `ha.replicas` outside 1 to 10.
+- **Fix:** add each mirror to `sgAgent.allowedESOImageRepositories` (exact match, repository only, no tag or digest) **before** you upgrade. See [Advanced Configuration → Allowed ESO Image Repositories]({{< ref "../advanced-configuration/#allowed-eso-image-repositories" >}}).
+- **Otherwise:** the agent stops reconciling that `ESODeployment` and reports `Reconciled=False` with reason `InvalidSpec`; an ESO that already runs keeps its current image. `ha.replicas` outside 1 to 10 is refused the same way.
+- **Kubernetes 1.30 to 1.32:** the agent cannot write that status for an `ESODeployment` that also breaks the validation rules the CRD now has (`ha.replicas` 1 to 10, valid `targetNamespaces`, an `esoVersion` such as `v2.15.0`, an `image.repository` without tag or digest), so the refusal then shows only in the agent log. Fix such objects before you upgrade.
+
+#### Federation: `secretStoreRef.namespace` is required (action required)
+
+- **Who is affected:** `FederationServer` resources whose `exposedStores[].secretStoreRef` has no `namespace`, for `SecretStore` and `ClusterSecretStore` alike.
+- **What changed:** the broker no longer uses the `default` namespace. A store without a namespace is not served (requests get `404`) and the `FederationServer` reports `Degraded`.
+- **Fix:** set `secretStoreRef.namespace` on every exposed store before you upgrade.
+
+#### `values-production.yaml` is removed
+
+- **Who is affected:** anyone running `helm install` or `helm upgrade` with `-f values-production.yaml` from the chart. The file was never tested in CI and did not turn off any development default, so it is gone; the chart ships only `values.yaml`.
+- **Fix:** use your own values file. The [production install example]({{< ref "../installation/#production-install-example" >}}) shows a complete one.
+
+#### Sessions expire after 8 hours; Dex client id
+
+- **Sessions:** the proxy now rejects session cookies signed more than 8 hours ago (they previously stayed valid for 30 days on the server side). Users signed in for longer sign in again after the upgrade. The age does not slide, and signing out still cannot revoke a copied cookie inside the 8 hours, see [Security Hardening → Session Security]({{< ref "../security-hardening/#session-security" >}}).
+- **Dex client id:** the chart now adds the redirect URIs and the client secret to the Dex static client whose `id` equals `auth.oidc.clientId` (default `secureguard`), not only to a client literally named `secureguard`. Default installs render as before; if you set a different `auth.oidc.clientId`, make sure a static client with that id exists.
+
+### 0.10.0 — sign-out, Dex restart, service accounts and PodDisruptionBudget (action required)
 
 - **Sign-out is a `POST` (action required).** `GET /api/auth/logout` now answers
   `405`. Sign-out is `POST /api/auth/logout` with the session's CSRF token in

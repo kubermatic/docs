@@ -20,7 +20,7 @@ Dex supports multiple connectors, including:
 
 ### Example: Configuring a GitHub Connector
 
-To enable GitHub login for developers, update the `dex.config` section of your `values-production.yaml`.
+To enable GitHub login for developers, update the `dex.config` section of your Helm values file.
 
 ```yaml
 dex:
@@ -114,6 +114,24 @@ subjects:
     kind: Group
     name: platform-engineers
 ```
+
+{{% notice info %}}
+**The built-in `view` ClusterRole is not enough.** When a cluster denies the signed-in account, the dashboard banner suggests a `kubectl create clusterrolebinding ... --clusterrole=view` command. The built-in `view` role does not include Secrets or CustomResourceDefinitions, and it includes the External Secrets Operator resources only if ESO aggregates its roles into `view`. The ESO Helm chart does this by default (`rbac.aggregateToView: true`), but a custom ESO install can turn it off. The Reloader configs, ESODeployments, ESOVersions, SGAgents and federation resources are not part of `view`. Pages that read these can still return `403 Forbidden` with only the `view` binding. For a working read-only setup, bind the group to a ClusterRole that grants `get` and `list` on every resource the dashboard reads, as the `secureguard-viewer` example above does for the ESO resources, and extend it as needed:
+
+| API group | Resources | Edition |
+|---|---|---|
+| core (`""`) | `namespaces`, `events`, `secrets` | all |
+| `external-secrets.io` | `externalsecrets`, `secretstores`, `clustersecretstores`, `pushsecrets` | all |
+| `reloader.external-secrets.io` | `configs` | all |
+| `apps` | `deployments` (trimmed to Reloader activity) | all |
+| `deploy.secureguard.io` | `esoversions` | all |
+| `deploy.secureguard.io` | `esodeployments` | Enterprise |
+| `agent.secureguard.io` | `sgagents` | Enterprise |
+| `federation.secureguard.io` | `federationservers`, `federationauthorizations` | Enterprise Advanced |
+| `authorization.k8s.io` | `selfsubjectaccessreviews` (`create`; allowed to every authenticated user by default) | all |
+
+The proxy rejects `watch` requests, so `watch` is optional. Granting `get` on Secrets lets the proxy read Secret objects on the user's behalf. The proxy removes every value before the response reaches the browser. A generated least-privilege role and an opt-in chart value for it are planned, tracked in #580.
+{{% /notice %}}
 
 ### Example: namespaced read/write for a single user (email-based)
 
@@ -263,9 +281,9 @@ spec:
 
 Behaviour in the dashboard:
 
-- The version picker lists every non-`deprecated` `ESOVersion`, sorted newest-first.
-- The CR flagged `latest: true` is labelled `(latest)` and used as the default;
-  if none is flagged, the newest version wins.
+- The version picker lists the non-`deprecated` `ESOVersion` resources, sorted newest-first. A **Show deprecated versions** toggle appears when the catalog has deprecated versions and lists them too.
+- The newest version is badged **Latest** (the CR flagged `latest: true` is used as the default; if none is flagged, the newest version wins).
+- A deprecated version is still deployable. Selecting one shows a warning that it is deprecated, and editing a deployment to an older version shows a downgrade warning.
 - The proxy exposes this catalog **read-only** (`GET` on `esoversions`); writes
   are rejected by the route allowlist. Curate the catalog with `kubectl apply`
   or via the SG Agent, which holds manage permissions on `esoversions`.
@@ -331,6 +349,21 @@ already applied in place; they are no longer updated or pruned. To remove them:
 ```bash
 kubectl delete esoversion -l app.kubernetes.io/managed-by=secureguard-eso-catalog
 ```
+
+### Allowed ESO Image Repositories
+
+An `ESODeployment` can name a custom ESO image in `spec.image.repository` (for example a mirror in a private registry). The SG Agent runs whatever image the spec names on the target cluster, so it deploys only the official repository, `ghcr.io/external-secrets/external-secrets`, or a mirror you list in the Helm value `sgAgent.allowedESOImageRepositories`:
+
+```yaml
+sgAgent:
+  allowedESOImageRepositories:
+    - registry.example.com/mirror/external-secrets
+```
+
+- Entries are matched **exactly**: no prefixes or wildcards, and no tag or digest (the tag comes from the `ESODeployment`'s `esoVersion`). An entry with a tag, a digest or uppercase letters never matches, and the agent warns about it at startup. Entries must not contain commas.
+- The CRD still admits an `ESODeployment` that names an unlisted repository. The agent refuses it when it reconciles: the object shows `Reconciled=False` with reason `InvalidSpec`, and nothing is deployed.
+- The agent also refuses an `ESODeployment` whose `ha.replicas` is outside 1 to 10.
+- Removing a mirror from the list does not touch an ESO that already runs from it: the agent stops reconciling that `ESODeployment`, and the running ESO keeps its current image until you change the spec or delete the `ESODeployment`.
 
 ### Manual Multi-Cluster Setup
 
@@ -420,7 +453,7 @@ The backend proxy is configured via environment variables. The Helm chart sets t
 | `OIDC_CLIENT_SECRET` | — | OIDC client secret |
 | `OIDC_REDIRECT_URI` | `http://localhost:30080/api/auth/callback` | OAuth2 callback URL |
 | `DEX_PUBLIC_URL` | — | External Dex URL for browser redirects (when it differs from the in-cluster issuer URL) |
-| `SESSION_SECRET` | — (**required**) | Secret for signing session cookies. Must be stable across restarts and shared by all replicas — the proxy refuses to start without it. The Helm chart auto-generates a stable value if `auth.sessionSecret` is left empty |
+| `SESSION_SECRET` | — (**required**) | Secret for signing session cookies. Must be at least 32 bytes, stable across restarts and shared by all replicas — the proxy refuses to start without it or with a shorter one, and the chart refuses a hand-set `auth.sessionSecret` shorter than 32 bytes (generate one with `openssl rand -hex 32`). The Helm chart auto-generates a stable value if `auth.sessionSecret` is left empty |
 | `SESSION_ENCRYPTION_KEY` | — | Optional, exactly 32 bytes (generate with `openssl rand -base64 24`) and not the same value as `SESSION_SECRET`; the proxy refuses to start otherwise. Also encrypts the session cookie (AES-256), so the email, groups and CSRF token in it cannot be read from the cookie; unset, the cookie is signed only. It takes effect when the proxy restarts, and setting, changing or removing it signs everyone out; with more than one replica, restart all replicas together, or users can be signed out more than once while old and new pods run side by side. The Helm chart sets it from `auth.sessionEncryptionKey`, or with `auth.existingSecret` from the key named in `auth.existingSecretKeys.sessionEncryptionKey` |
 | `PORT` | `3001` | Proxy listen port |
 | `DEFAULT_CONTEXT` | current-context | Default kubeconfig context for `/api/kube/*` |
