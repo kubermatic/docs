@@ -78,6 +78,8 @@ storage:
   none: {}
 ```
 
+For a dual-stack (IPv4 + IPv6) cluster, add `ipFamily: "IPv4+IPv6"` and an IPv6 address per host. This has to be decided before installation. See [Dual-Stack]({{< ref "../../configuration-guide#dual-stack-ipv4--ipv6" >}}).
+
 ### Complete Configuration Example
 
 ```yaml
