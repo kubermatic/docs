@@ -48,6 +48,7 @@ and gives an example. The line at the bottom lists the keys that work there:
 | Key            | What it does                                        |
 |----------------|-----------------------------------------------------|
 | `↑` `↓`, `tab` | Move between the questions                          |
+| `←` `→`        | Choose an option, or the next machine               |
 | `space`        | Turn an option on or off                            |
 | `enter`        | Continue to the next screen                         |
 | `esc`          | Go back to the previous screen. Your answers stay.  |
@@ -57,6 +58,22 @@ When you press `enter`, the installer checks the screen with the same validation
 an answer, the installer stays on the screen, shows the reason under the question and moves the cursor there.
 
 ## The Screens
+
+### Choose
+
+What to install. Each choice brings the screens it needs, and the list of steps shows them as you choose.
+
+| Choice        | Options        | What it does                                                                                                                                                                    |
+|---------------|----------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Load balancer | None, MetalLB  | MetalLB gives each service of type `LoadBalancer` an address from a range you choose, and adds the Load balancer screen for that range. With None, those services get no outside address. |
+| Storage       | None, Longhorn | Longhorn, the default CSI driver, keeps the disks of virtual machines on the machines themselves. With None, bring your own storage class, or provide volumes by hand.             |
+
+{{% notice warning %}}
+Longhorn is for evaluation and staging only. Kubermatic does not support it in production, nor guarantee its upkeep,
+reliability or speed. Use a supported storage solution in production.
+{{% /notice %}}
+
+![Choose screen](./assets/1-choose-page.png)
 
 ### Network
 
@@ -68,12 +85,11 @@ How pods and virtual machines get addresses.
 | DNS servers  | The name servers the machines use | The name servers that look up names outside of the cluster, separated by commas, such as `8.8.8.8,1.1.1.1`.                                                     |
 | Gateway      | The first address of the network  | The gateway of the network above. It must be an address inside that network.                                                                                    |
 
-![Network screen](./assets/1-network-page.png)
+![Network screen](./assets/2-network-page.png)
 
 ### Load Balancer
 
-Addresses for services that must be reachable from outside. Turn on **Install MetalLB** with `space` to install
-MetalLB, the default load balancer. It gives each service of type `LoadBalancer` an address of its own.
+Addresses for services that must be reachable from outside. This screen shows only when MetalLB is chosen.
 
 | Question      | What to enter                                                                                                                                            |
 |---------------|----------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -81,7 +97,7 @@ MetalLB, the default load balancer. It gives each service of type `LoadBalancer`
 
 The setup of MetalLB, its upkeep and its fit for your use case are your responsibility.
 
-![Load balancer screen](./assets/2-lb-page.png)
+![Load balancer screen](./assets/3-lb-page.png)
 
 ### Container Registry, Helm Registry and Packages
 
@@ -116,7 +132,7 @@ How many machines, and where the Kubernetes API is reached.
 
 When you come back and change the number of machines, the machines you already entered stay.
 
-![Cluster screen](./assets/3-node-count.png)
+![Cluster screen](./assets/4-cluster-page.png)
 
 ### Machines
 
@@ -131,19 +147,7 @@ The installer reaches every machine over SSH. Use `←` `→` to go from one mac
 The help counts the machines you filled in. When you continue and a machine is missing something, the installer
 moves to the first such machine and lists the others to fix.
 
-![Machines screen](./assets/4-node-config-page.png)
-
-### Storage
-
-Where the disks of virtual machines are kept. Turn on **Install Longhorn** to install Longhorn, the default CSI
-driver. It keeps disks on the machines themselves.
-
-{{% notice warning %}}
-Longhorn is for evaluation and staging only. Kubermatic does not support it in production, nor guarantee its upkeep,
-reliability or speed. Use a supported storage solution in production.
-{{% /notice %}}
-
-![Storage screen](./assets/5-csi-page.png)
+![Machines screen](./assets/5-machines-page.png)
 
 ### Review
 
