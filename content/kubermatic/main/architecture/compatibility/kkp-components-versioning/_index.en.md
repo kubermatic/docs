@@ -28,7 +28,7 @@ of provided software and therefore releases updates regularly that also include 
 | mla/consul                     | 1.22.7                         |
 | mla/cortex                     | 1.21.1                         |
 | mla/grafana                    | 13.0.12                        |
-| mla/loki-distributed           | 2.9.13                         |
+| mla/loki-distributed           | 3.6.7                          |
 | mla/minio-lifecycle-mgr        | 0.1.0                          |
 | mla/minio                      | RELEASE.2024-12-18T13-15-44Z   |
 | mla/mla-secrets                | 0.1.0                          |
