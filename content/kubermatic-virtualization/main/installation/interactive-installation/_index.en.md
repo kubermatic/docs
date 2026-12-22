@@ -196,6 +196,25 @@ says how to prepare the disks, and how to run Ceph next to Longhorn.
 
 ![Storage screen](./assets/6-storage-page.png)
 
+### Virtual Machines
+
+How virtual machines run, and what a drain of their machine does to them. Every installation has this screen.
+
+| Question                  | If empty | What to enter                                                                                                                                                                                                                                                                                         |
+|---------------------------|----------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| KVM on every machine      | Yes      | **Yes** when every machine has hardware virtualization, as `/dev/kvm` shows. **No: emulate** for test labs and nested setups without it: virtual machines then run emulated and much slower, also on machines that have KVM.                                                                          |
+| When a machine is drained | Default  | What a running virtual machine does when its machine is drained, as an upgrade does. **LiveMigrate**: it moves to another machine, and the drain waits on one that cannot move. **LiveMigrateIfPossible**: it moves when it can, and stops otherwise. **None**: it stops. **External**: another controller moves it, such as KKP's machine-controller. |
+
+**Default** leaves the drain strategy to `apply`, which picks LiveMigrate when virtual machines can run on more than one
+machine, and None otherwise. They run on the workers, or on the control planes of a cluster without workers. The help
+says which strategy that is for your machines.
+
+Use emulation only on machines without KVM. While it is on, virtual machines started with KVM cannot live-migrate, and
+drains, such as those of an upgrade, stall on them. The other KubeVirt settings, such as live-migration tuning, stay in
+`config.yaml`: see the [Configuration Guide]({{< ref "../../configuration-guide" >}}).
+
+![Virtual machines screen](./assets/7-virtual-machines-page.png)
+
 ### Review
 
 The review shows the `config.yaml` the installer will use, and a summary. Use `↑` `↓` to scroll through the file.
@@ -210,7 +229,7 @@ Under the button, the review shows the warnings of `apply` about settings that w
 Press `enter` to save `config.yaml` in the current directory and start the installation. If `apply` would refuse the
 file, the installer stays on the review, shows the reason and saves nothing.
 
-![Review screen](./assets/7-review-page.png)
+![Review screen](./assets/8-review-page.png)
 
 ## During and After the Installation
 
