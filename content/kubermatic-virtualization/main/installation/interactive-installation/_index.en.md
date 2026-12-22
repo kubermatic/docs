@@ -48,9 +48,10 @@ and gives an example. The line at the bottom lists the keys that work there:
 | Key            | What it does                                        |
 |----------------|-----------------------------------------------------|
 | `↑` `↓`, `tab` | Move between the questions                          |
-| `←` `→`        | Choose an option, or the next machine               |
+| `←` `→`        | Choose an option                                    |
 | `space`        | Turn an option on or off                            |
 | `enter`        | Continue to the next screen                         |
+| `d`            | Delete the machine in focus, after asking           |
 | `esc`          | Go back to the previous screen. Your answers stay.  |
 | `ctrl+c`       | Quit, after asking. Nothing is saved.               |
 
@@ -128,34 +129,38 @@ The installer does not ask for the key fingerprint of the package repository yet
 `packageRepositoryKeyFingerprint` to `config.yaml` and run `apply`, as
 [Offline Installation]({{< ref "../offline-installation" >}}) describes.
 
-### Cluster
-
-How many machines, and where the Kubernetes API is reached.
-
-| Question       | If empty                | What to enter                                                                                                                  |
-|----------------|-------------------------|--------------------------------------------------------------------------------------------------------------------------------|
-| Machines       | Required                | All machines of the cluster, control planes and workers together. At most 1000.                                               |
-| Control planes | Required                | The machines that run Kubernetes itself. Use 1, 3 or 5. The first machines you enter become control planes, the others workers. |
-| API endpoint   | The first control plane | The address or name at which the Kubernetes API is reached. More names, separated by commas, are added to its certificate.     |
-
-When you come back and change the number of machines, the machines you already entered stay.
-
-![Cluster screen](./assets/4-cluster-page.png)
-
 ### Machines
 
-The installer reaches every machine over SSH. Use `←` `→` to go from one machine to the next.
+The machines of the cluster, and where the Kubernetes API is reached. The list shows the role, address and SSH login
+of every machine:
 
-| Question     | If empty       | What to enter                                                                                                                          |
-|--------------|----------------|----------------------------------------------------------------------------------------------------------------------------------------|
-| Address      | Required       | The IP address of the machine.                                                                                                         |
-| SSH user     | `root`         | The user the installer logs in as. It must be `root` or have sudo rights.                                                              |
-| SSH key file | Your SSH agent | The private key of this user, on the computer that runs the installer, such as `/home/me/.ssh/id_ed25519`. It must not have a passphrase. |
+- On a machine, `enter` opens it to edit, and `d` deletes it after asking.
+- On **+ Add a machine**, `enter` opens the form for a new machine.
+- Under the list, the API endpoint:
 
-The help counts the machines you filled in. When you continue and a machine is missing something, the installer
-moves to the first such machine and lists the others to fix.
+| Question     | If empty                | What to enter                                                                                                              |
+|--------------|-------------------------|----------------------------------------------------------------------------------------------------------------------------|
+| API endpoint | The first control plane | The address or name at which the Kubernetes API is reached. More names, separated by commas, are added to its certificate. |
 
-![Machines screen](./assets/5-machines-page.png)
+When the list scrolls, a line says how many machines are above or below it. When you continue without a control plane,
+the installer moves to **+ Add a machine** and shows the reason. With an even number of control planes it warns you:
+two control planes stop the Kubernetes API when one of them fails, just like a single control plane.
+
+![Machines screen](./assets/4-machines-page.png)
+
+The form asks for one machine. Press `enter` to save it, or `esc` to go back to the list without changes:
+
+| Question     | If empty                                                | What to enter                                                                                                                          |
+|--------------|---------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------|
+| Address      | Required                                                | The IP address of the machine. No two machines can have the same address.                                                             |
+| Role         | Control plane while the list has none, then worker      | Control planes run Kubernetes itself: use 1, 3 or 5. Workers run your virtual machines.                                               |
+| SSH user     | `root`                                                  | The user the installer logs in as. It must be `root` or have sudo rights.                                                              |
+| SSH key file | Your SSH agent                                          | The private key of this user, on the computer that runs the installer, such as `/home/me/.ssh/id_ed25519`. It must not have a passphrase. |
+
+A new machine starts with the SSH user and key file of the machine before it. If `apply` would refuse the machine,
+such as for an address another machine has, the form stays open with the reason under the field.
+
+![Add a machine](./assets/5-add-machine-page.png)
 
 ### Review
 
