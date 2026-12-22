@@ -67,10 +67,11 @@ questions are before or after the page.
 
 What to install. Each choice brings the screens it needs, and the list of steps shows them as you choose.
 
-| Choice        | Options        | What it does                                                                                                                                                                    |
-|---------------|----------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Load balancer | None, MetalLB  | MetalLB gives each service of type `LoadBalancer` an address from a range you choose, and adds the Load balancer screen for that range. With None, those services get no outside address. |
-| Storage       | None, Longhorn | Longhorn, the default CSI driver, keeps the disks of virtual machines on the machines themselves. With None, bring your own storage class, or provide volumes by hand.             |
+| Choice        | Options           | What it does                                                                                                                                                                    |
+|---------------|-------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| IP family     | IPv4, IPv4 + IPv6 | IPv4 + IPv6 makes a dual-stack cluster: pods and services get an IPv6 address next to their IPv4 one, and IPv4 stays the primary family. It adds the IPv6 ranges to the Network screen and an IPv6 address to each machine. IPv6 alone is not supported. You cannot change the IP family after the installation. |
+| Load balancer | None, MetalLB     | MetalLB gives each service of type `LoadBalancer` an address from a range you choose, and adds the Load balancer screen for that range. With None, those services get no outside address. |
+| Storage       | None, Longhorn    | Longhorn, the default CSI driver, keeps the disks of virtual machines on the machines themselves. With None, bring your own storage class, or provide volumes by hand.             |
 
 {{% notice warning %}}
 Longhorn is for evaluation and staging only. Kubermatic does not support it in production, nor guarantee its upkeep,
@@ -95,6 +96,19 @@ You cannot change the network CIDR or the service CIDR after the installation. A
 the tunnels can have its own `tunnelInterface` in `config.yaml`.
 
 ![Network screen](./assets/2-network-page.png)
+
+With IPv4 + IPv6 chosen, the screen also asks for the IPv6 ranges, after the service CIDR. The installer fills them in
+with the defaults of `apply`:
+
+| Question          | If empty                               | What to enter                                                                                                                  |
+|-------------------|----------------------------------------|--------------------------------------------------------------------------------------------------------------------------------|
+| IPv6 network CIDR | `fd00:10:16::/112`                     | The IPv6 address range for pods, and for virtual machines on the default network. Its prefix must be `/120` or shorter.        |
+| IPv6 gateway      | The first address of the IPv6 network  | The gateway of the IPv6 network above, such as `fd00:10:16::1`. It must be an address inside that network.                     |
+| IPv6 service CIDR | `fd00:10:96::/112`                     | The IPv6 address range for services. It must not overlap the IPv6 network above, and its prefix must be `/108` or longer.      |
+
+You cannot change the IPv6 ranges after the installation either.
+
+![Network screen of a dual-stack cluster](./assets/2-network-dual-stack-page.png)
 
 ### Load Balancer
 
@@ -132,7 +146,8 @@ The installer does not ask for the key fingerprint of the package repository yet
 ### Machines
 
 The machines of the cluster, and where the Kubernetes API is reached. The list shows the role, address and SSH login
-of every machine:
+of every machine, and its IPv6 address in a dual-stack cluster. Columns that do not fit the terminal are left out from
+the right; the form shows them all:
 
 - On a machine, `enter` opens it to edit, and `d` deletes it after asking.
 - On **+ Add a machine**, `enter` opens the form for a new machine.
@@ -153,6 +168,7 @@ The form asks for one machine. Press `enter` to save it, or `esc` to go back to 
 | Question     | If empty                                                | What to enter                                                                                                                          |
 |--------------|---------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------|
 | Address      | Required                                                | The IP address of the machine. No two machines can have the same address.                                                             |
+| IPv6 address | Required with IPv4 + IPv6                               | Only asked in a dual-stack cluster. An IPv6 address the machine already has, such as `fd00::11`. It must not be link-local.            |
 | Role         | Control plane while the list has none, then worker      | Control planes run Kubernetes itself: use 1, 3 or 5. Workers run your virtual machines.                                               |
 | SSH user     | `root`                                                  | The user the installer logs in as. It must be `root` or have sudo rights.                                                              |
 | SSH key file | Your SSH agent                                          | The private key of this user, on the computer that runs the installer, such as `/home/me/.ssh/id_ed25519`. It must not have a passphrase. |
