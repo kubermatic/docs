@@ -71,7 +71,7 @@ What to install. Each choice brings the screens it needs, and the list of steps 
 |---------------|-------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | IP family     | IPv4, IPv4 + IPv6 | IPv4 + IPv6 makes a dual-stack cluster: pods and services get an IPv6 address next to their IPv4 one, and IPv4 stays the primary family. It adds the IPv6 ranges to the Network screen and an IPv6 address to each machine. IPv6 alone is not supported. You cannot change the IP family after the installation. |
 | Load balancer | None, MetalLB     | MetalLB gives each service of type `LoadBalancer` an address from a range you choose, and adds the Load balancer screen for that range. With None, those services get no outside address. |
-| Storage       | None, Longhorn    | Longhorn, the default CSI driver, keeps the disks of virtual machines on the machines themselves. With None, bring your own storage class, or provide volumes by hand.             |
+| Storage       | None, Longhorn, Ceph, Longhorn + Ceph | Longhorn, the default CSI driver, keeps the disks of virtual machines on the machines themselves. Ceph, run by Rook, takes empty disks or partitions of the machines, and adds the Storage screen. With both, Ceph's `ceph-block` is the default storage class and Longhorn stays available. With None, bring your own storage class, or provide volumes by hand. |
 
 {{% notice warning %}}
 Longhorn is for evaluation and staging only. Kubermatic does not support it in production, nor guarantee its upkeep,
@@ -178,6 +178,24 @@ such as for an address another machine has, the form stays open with the reason 
 
 ![Add a machine](./assets/5-add-machine-page.png)
 
+### Storage
+
+The disks Ceph takes, and the copies of the data it keeps. This screen shows only when Ceph is chosen. It comes after
+the machines, as it asks about them.
+
+| Question                | If empty                        | What to enter                                                                                                                                                                                                       |
+|-------------------------|---------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Disks for Ceph          | One filter for every machine    | **One filter for every machine**: each machine matches the filter against the names of its own disks and partitions. **A list per machine**: you name the devices of each machine.                                   |
+| Device filter           | Required                        | With one filter. A regular expression for the names of the disks and partitions Ceph takes, such as `^nvme[1-9]n1$`. With Longhorn too, it must not match `sd` names: Longhorn's volumes have them.                 |
+| Devices of each machine | The machine stores no Ceph data | With a list per machine. The disks, partitions or LVM volumes of the machine, separated by commas: kernel names such as `sdc` or `nvme1n1p3`, or paths such as `/dev/disk/by-id/wwn-0x5000c500a1b2c3d4`, which stay the same after a reboot. |
+| Copies of the data      | The machines that can store data, up to 3 | 1 to 3 copies, each on another machine that can store data. Until you choose, the number follows those machines.                                                                                          |
+
+Ceph formats every disk and partition it takes, unless it holds a file system. Fewer than 3 copies suit test clusters
+only: a failed machine can then take data with it. [Ceph Storage]({{< ref "../../tutorials-howtos/ceph-storage" >}})
+says how to prepare the disks, and how to run Ceph next to Longhorn.
+
+![Storage screen](./assets/6-storage-page.png)
+
 ### Review
 
 The review shows the `config.yaml` the installer will use, and a summary. Use `↑` `↓` to scroll through the file.
@@ -186,10 +204,13 @@ The review shows the `config.yaml` the installer will use, and a summary. Use `�
 [Configuration Guide]({{< ref "../../configuration-guide" >}}). To see every setting with an explanation, run
 `kubermatic-virtualization config print --full`.
 
+Under the button, the review shows the warnings of `apply` about settings that work but are risky, such as fewer than
+3 copies of the Ceph data. They do not stop the installation.
+
 Press `enter` to save `config.yaml` in the current directory and start the installation. If `apply` would refuse the
 file, the installer stays on the review, shows the reason and saves nothing.
 
-![Review screen](./assets/6-review-page.png)
+![Review screen](./assets/7-review-page.png)
 
 ## During and After the Installation
 
