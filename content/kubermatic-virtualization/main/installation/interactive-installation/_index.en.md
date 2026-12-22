@@ -57,6 +57,9 @@ and gives an example. The line at the bottom lists the keys that work there:
 When you press `enter`, the installer checks the screen with the same validation as `apply`. If `apply` would refuse
 an answer, the installer stays on the screen, shows the reason under the question and moves the cursor there.
 
+When a screen has more questions than fit in the terminal, it shows them a page at a time, and a line says how many
+questions are before or after the page.
+
 ## The Screens
 
 ### Choose
@@ -77,13 +80,18 @@ reliability or speed. Use a supported storage solution in production.
 
 ### Network
 
-How pods and virtual machines get addresses.
+How pods, services and virtual machines get addresses.
 
-| Question     | If empty                          | What to enter                                                                                                                                                   |
-|--------------|-----------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Network CIDR | `10.244.0.0/16`                   | The address range for pods, and for virtual machines on the default network. It must not overlap the network of your machines. `10.96.0.0/12` is taken by services. |
-| DNS servers  | The name servers the machines use | The name servers that look up names outside of the cluster, separated by commas, such as `8.8.8.8,1.1.1.1`.                                                     |
-| Gateway      | The first address of the network  | The gateway of the network above. It must be an address inside that network.                                                                                    |
+| Question         | If empty                                 | What to enter                                                                                                                                                                        |
+|------------------|------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Network CIDR     | `10.244.0.0/16`                          | The address range for pods, and for virtual machines on the default network. It must not overlap the network of your machines.                                                      |
+| DNS servers      | The name servers the machines use        | The name servers that look up names outside of the cluster, separated by commas, such as `8.8.8.8,1.1.1.1`.                                                                          |
+| Gateway          | The first address of the network         | The gateway of the network above. It must be an address inside that network.                                                                                                         |
+| Service CIDR     | `10.96.0.0/12`                           | The address range for the addresses of services inside the cluster. It must not overlap the network above, nor the network of your machines. The installer fills in `10.96.0.0/12`. |
+| Tunnel interface | The interface with the machine's address | The interface of the machines that carries the traffic between them: a name such as `eth0`, names separated by commas, or a regular expression such as `^enp[0-9]+s0$`.              |
+
+You cannot change the network CIDR or the service CIDR after the installation. A machine that uses another interface for
+the tunnels can have its own `tunnelInterface` in `config.yaml`.
 
 ![Network screen](./assets/2-network-page.png)
 
