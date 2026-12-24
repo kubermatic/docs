@@ -44,6 +44,6 @@ This view contains information about Machine Controller's state: number of deplo
 
 ### Controller Manager
 
-This advanced view allows in-depth analysis of different controllers building Up the Kubermatic Kubernetes Platform. The following charts represent rates of successful and unsuccessful reconicliations of resources managed by KKP. This dashboard may be used for debugging and information derived from it can be requested by Kubermatic Support when solving a problem.
+This advanced view allows in-depth analysis of different controllers building Up the Kubermatic Kubernetes Platform. The following charts represent rates of successful and unsuccessful reconciliations of resources managed by KKP. This dashboard may be used for debugging and information derived from it can be requested by Kubermatic Support when solving a problem.
 
 ![KKP Controllers Status](images/kkp-controllers.png?classes=shadow,border)

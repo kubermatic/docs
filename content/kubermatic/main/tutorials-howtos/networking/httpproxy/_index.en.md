@@ -49,7 +49,7 @@ spec:
 
 ### Seed Components
 
-This configures the KKP seed components such as Seed Controller, API server for the user clusters, and most importantitly, the user cluster controller for each user cluster to use the proxy server. In case of using KKP Applications features or Cilium CNI, the proxy settings are required for the user cluster controller to pull the source (helm/git) of those applications from upstream.
+This configures the KKP seed components such as Seed Controller, API server for the user clusters, and most importantly, the user cluster controller for each user cluster to use the proxy server. In case of using KKP Applications features or Cilium CNI, the proxy settings are required for the user cluster controller to pull the source (helm/git) of those applications from upstream.
 
 ```yaml
 apiVersion: kubermatic.k8c.io/v1

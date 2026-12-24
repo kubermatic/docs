@@ -53,7 +53,7 @@ Skip to [Installation](#installation) if you plan to use a different storage bac
 do not want to configure cluster backups at all.
 {{% /notice %}}
 
-KKP can perform regular backups of User Clusters by snapshotting the etcd of each cluster to a S3-compatible
+KKP can perform regular backups of User Clusters by snapshotting the etcd of each cluster to an S3-compatible
 storage backend. If no storage backend outside the seed cluster exists, an in-cluster [MinIO](https://min.io/)
 service can be installed via the `minio` Helm chart provided with the KKP installer.
 
