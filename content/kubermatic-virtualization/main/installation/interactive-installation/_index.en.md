@@ -4,259 +4,250 @@ date = 2025-06-28T12:07:15+02:00
 weight = 15
 +++
 
-This guide provides comprehensive instructions for deploying Kubermatic Virtualization using the interactive command-line interface (CLI) installer.
+`kubermatic-virtualization install` asks for the essentials of a new cluster, one screen at a time. It saves the
+answers as `config.yaml` and installs from that file, exactly as `kubermatic-virtualization apply -f config.yaml`
+would.
 
-## Overview
+Use it for the first installation. For every later change, and for the settings the installer does not ask for, edit
+`config.yaml` and run `apply` with it, as [Declarative Installation]({{< ref "../declarative-installation" >}})
+describes.
 
-The Kubermatic Virtualization interactive installer streamlines the deployment process through a guided, step-by-step approach. The installer automates cluster provisioning while ensuring proper configuration of critical components including networking, load balancing, storage, and node management.
+## Before You Start
 
-### Prerequisites
+You need:
 
-Before beginning the installation process, ensure you have:
+- A Kubermatic Virtualization license and the registry credentials that come with it. Contact
+  [sales@kubermatic.com](mailto:sales@kubermatic.com) to get them.
+- The machines of the cluster, reachable over SSH from the computer that runs the installer, with a user that is
+  `root` or has sudo rights.
+- A terminal with at least 80 columns and 24 rows. From 102 columns on, the installer also shows the list of steps.
 
-- A valid Kubermatic Virtualization license (contact [sales@kubermatic.com](mailto:sales@kubermatic.com) to obtain licensing)
-- Administrative access to target infrastructure
-- SSH connectivity to all designated cluster nodes
-- Network planning documentation including CIDR blocks and IP ranges
+Export the credentials, then start the installer in the directory where `config.yaml` should go. The installer does
+not start without the credentials:
 
-## Installation Procedure
+```bash
+export KUBEV_USERNAME=<your-username>
+export KUBEV_PASSWORD=<your-password>
+kubermatic-virtualization install
+```
 
-### Step 1: Launch the Interactive Installer
+For a site without internet access, start it with `--offline`. It then needs no credentials, and asks for your own
+registries and package repository instead. [Offline Installation]({{< ref "../offline-installation" >}}) describes
+how to set those up.
 
-Running `kubermatic-virtualization install` command launches an interactive terminal-based interface that walks you through the configuration with contextual help and clear navigation at every step.
+## How the Installer Works
 
-![Welcome Page](./assets/0-welcome-page.png)
+![Welcome screen](./assets/0-welcome-page.png)
 
-Navigate through the installer using the controls displayed in the bottom help bar. Each screen provides detailed explanations and validation for required inputs.
+The welcome screen shows where the images come from, and whether a `config.yaml` is already in the directory. The
+installer replaces that file when you install.
 
----
+On every screen, the help next to the question in focus says what it is for, what happens when you leave it empty,
+and gives an example. The line at the bottom lists the keys that work there:
 
-### Step 2: Network Configuration
+| Key            | What it does                                        |
+|----------------|-----------------------------------------------------|
+| `↑` `↓`, `tab` | Move between the questions                          |
+| `←` `→`        | Choose an option                                    |
+| `space`        | Turn an option on or off                            |
+| `enter`        | Continue to the next screen                         |
+| `d`            | Delete the machine in focus, after asking           |
+| `esc`          | Go back to the previous screen. Your answers stay.  |
+| `ctrl+c`       | Quit, after asking. Nothing is saved.               |
 
-Network configuration establishes the fundamental connectivity layer for your virtualization environment. This defines the IP address space for virtual machines and containerized workloads, analogous to a Virtual Private Cloud (VPC) in cloud environments.
+When you press `enter`, the installer checks the screen with the same validation as `apply`. If `apply` would refuse
+an answer, the installer stays on the screen, shows the reason under the question and moves the cursor there.
 
-#### Configuration Parameters
+When a screen has more questions than fit in the terminal, it shows them a page at a time, and a line says how many
+questions are before or after the page.
 
-**Network CIDR**  
-Define the IP address range and subnet mask for the virtualization network. This CIDR block determines the available address space for all workloads within the cluster.
+## The Screens
 
-**DNS Server**  
-Specify the DNS resolver address for name resolution services. This is critical for service discovery and external connectivity.
+### Choose
 
-**Gateway IP**  
-Configure the default gateway address for network routing and external communication.
+What to install. Each choice brings the screens it needs, and the list of steps shows them as you choose.
 
-#### DNS Configuration Requirements
+| Choice        | Options           | What it does                                                                                                                                                                    |
+|---------------|-------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| IP family     | IPv4, IPv4 + IPv6 | IPv4 + IPv6 makes a dual-stack cluster: pods and services get an IPv6 address next to their IPv4 one, and IPv4 stays the primary family. It adds the IPv6 ranges to the Network screen and an IPv6 address to each machine. IPv6 alone is not supported. You cannot change the IP family after the installation. |
+| Load balancer | None, MetalLB     | MetalLB gives each service of type `LoadBalancer` an address from a range you choose, and adds the Load balancer screen for that range. With None, those services get no outside address. |
+| Storage       | None, Longhorn, Ceph, Longhorn + Ceph | Longhorn, the default CSI driver, keeps the disks of virtual machines on the machines themselves. Ceph, run by Rook, takes empty disks or partitions of the machines, and adds the Storage screen. With both, Ceph's `ceph-block` is the default storage class and Longhorn stays available. With None, bring your own storage class, or provide volumes by hand. |
 
-Proper DNS configuration is essential for cluster functionality. DNS failures can result in:
+{{% notice warning %}}
+Longhorn is for evaluation and staging only. Kubermatic does not support it in production, nor guarantee its upkeep,
+reliability or speed. Use a supported storage solution in production.
+{{% /notice %}}
 
-- Inability to resolve internal and external domain names
-- Failed connections to external services and APIs
-- Degraded cluster functionality due to unresolved service endpoints
+![Choose screen](./assets/1-choose-page.png)
 
-**Recommended DNS Providers:**
+### Network
 
-For environments without dedicated internal DNS infrastructure, utilize public DNS services:
+How pods, services and virtual machines get addresses.
 
-- **Google Public DNS:** `8.8.8.8`, `8.8.4.4`
-- **Cloudflare DNS:** `1.1.1.1`, `1.0.0.1`
+| Question         | If empty                                 | What to enter                                                                                                                                                                        |
+|------------------|------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Network CIDR     | `10.244.0.0/16`                          | The address range for pods, and for virtual machines on the default network. It must not overlap the network of your machines.                                                      |
+| DNS servers      | The name servers the machines use        | The name servers that look up names outside of the cluster, separated by commas, such as `8.8.8.8,1.1.1.1`.                                                                          |
+| Gateway          | The first address of the network         | The gateway of the network above. It must be an address inside that network.                                                                                                         |
+| Service CIDR     | `10.96.0.0/12`                           | The address range for the addresses of services inside the cluster. It must not overlap the network above, nor the network of your machines. The installer fills in `10.96.0.0/12`. |
+| Tunnel interface | The interface with the machine's address | The interface of the machines that carries the traffic between them: a name such as `eth0`, names separated by commas, or a regular expression such as `^enp[0-9]+s0$`.              |
 
-For production deployments, enterprise DNS infrastructure is strongly recommended to ensure compliance, performance, and security requirements are met.
+You cannot change the network CIDR or the service CIDR after the installation. A machine that uses another interface for
+the tunnels can have its own `tunnelInterface` in `config.yaml`.
 
-![Network Configuration](./assets/1-network-page.png)
+![Network screen](./assets/2-network-page.png)
 
----
+With IPv4 + IPv6 chosen, the screen also asks for the IPv6 ranges, after the service CIDR. The installer fills them in
+with the defaults of `apply`:
 
-### Step 3: Load Balancer Configuration
+| Question          | If empty                               | What to enter                                                                                                                  |
+|-------------------|----------------------------------------|--------------------------------------------------------------------------------------------------------------------------------|
+| IPv6 network CIDR | `fd00:10:16::/112`                     | The IPv6 address range for pods, and for virtual machines on the default network. Its prefix must be `/120` or shorter.        |
+| IPv6 gateway      | The first address of the IPv6 network  | The gateway of the IPv6 network above, such as `fd00:10:16::1`. It must be an address inside that network.                     |
+| IPv6 service CIDR | `fd00:10:96::/112`                     | The IPv6 address range for services. It must not overlap the IPv6 network above, and its prefix must be `/108` or longer.      |
 
-This step configures the cluster's load balancing capabilities. Kubermatic Virtualization includes MetalLB as the default load balancer implementation, providing Layer 2 and BGP-based load balancing for Kubernetes services in bare-metal and on-premises environments.
+You cannot change the IPv6 ranges after the installation either.
 
-#### Configuration Options
+![Network screen of a dual-stack cluster](./assets/2-network-dual-stack-page.png)
 
-**Enable MetalLB**  
-Select this option to deploy the integrated MetalLB load balancer service.
+### Load Balancer
 
-**IP Address Range**  
-When MetalLB is enabled, specify a dedicated IP range for load balancer address allocation. This range must be:
+Addresses for services that must be reachable from outside. This screen shows only when MetalLB is chosen.
 
-- Routable within your network infrastructure
-- Non-overlapping with existing IP allocations
-- Sufficient in size to accommodate anticipated load balancer services
+| Question      | What to enter                                                                                                                                            |
+|---------------|----------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Address range | The addresses MetalLB gives to services, as a range such as `192.168.1.100-192.168.1.150` or as a CIDR. They must be free on the network of your machines. |
 
-#### Production Considerations
+The setup of MetalLB, its upkeep and its fit for your use case are your responsibility.
 
-Misconfigured IP ranges can cause:
+![Load balancer screen](./assets/3-lb-page.png)
 
-- Network routing conflicts
-- Service inaccessibility
-- Cluster-wide connectivity issues
+### Container Registry, Helm Registry and Packages
 
-Always validate IP range availability with your network operations team before proceeding.
+These screens show only with `--offline`. They say where the images, the Helm charts and the system packages of the
+machines come from.
 
-![Load Balancer Configuration](./assets/2-lb-page.png)
+The container registry and the Helm registry ask the same questions:
 
----
+| Question                   | If empty | What to enter                                                                                            |
+|----------------------------|----------|----------------------------------------------------------------------------------------------------------|
+| Address                    | Required | Your own registry. Every image, or every chart, comes from there and from nowhere else.                  |
+| Username, Password         | No login | Only needed when the registry asks for a login. The password is written to `config.yaml` as plain text.  |
+| Allow insecure connections | Off      | Turn it on when the registry uses HTTP, or a certificate it signed itself.                               |
 
-### Step 4: Node Configuration
+On **Packages**, turn on **Use a package repository** if you run the Kubermatic Virtualization package repository,
+and enter its address, such as `http://package-repo.local:8080`. Without it, set up your own package repository on
+every machine first.
 
-Node configuration defines the cluster topology and establishes secure communication channels between the installer and target infrastructure.
+The installer does not ask for the key fingerprint of the package repository yet. To pin the key, add
+`packageRepositoryKeyFingerprint` to `config.yaml` and run `apply`, as
+[Offline Installation]({{< ref "../offline-installation" >}}) describes.
 
-#### Phase 1: Define Cluster Size
+### Machines
 
-Specify the following node configuration for your Kubermatic Virtualization cluster:
+The machines of the cluster, and where the Kubernetes API is reached. The list shows the role, address and SSH login
+of every machine, and its IPv6 address in a dual-stack cluster. Columns that do not fit the terminal are left out from
+the right; the form shows them all:
 
-* **Total number of nodes**: The overall number of machines in the cluster.
-* **Number of control plane nodes**: The number of dedicated master (control plane) nodes. This value must be less than or equal to the total number of nodes and is typically set to 1, 3, or 5 for high availability.
-* **API endpoint(s) (optional)**: A comma-separated list of external IP addresses or hostnames that clients will use to access the Kubernetes API server. If omitted, the installer will derive a suitable endpoint automatically.
+- On a machine, `enter` opens it to edit, and `d` deletes it after asking.
+- On **+ Add a machine**, `enter` opens the form for a new machine.
+- Under the list, the API endpoint:
 
-This configuration directly influences your cluster’s capacity, fault tolerance, and scalability.
+| Question     | If empty                | What to enter                                                                                                              |
+|--------------|-------------------------|----------------------------------------------------------------------------------------------------------------------------|
+| API endpoint | The first control plane | The address or name at which the Kubernetes API is reached. More names, separated by commas, are added to its certificate. |
 
-![Node Count](./assets/3-node-count.png)
+When the list scrolls, a line says how many machines are above or below it. When you continue without a control plane,
+the installer moves to **+ Add a machine** and shows the reason. With an even number of control planes it warns you:
+two control planes stop the Kubernetes API when one of them fails, just like a single control plane.
 
-#### Phase 2: Configure Individual Nodes
+![Machines screen](./assets/4-machines-page.png)
 
-For each node in the cluster, provide the following authentication and connectivity information:
+The form asks for one machine. Press `enter` to save it, or `esc` to go back to the list without changes:
 
-**Node IP Address**  
-The static IPv4 address assigned to the node. Ensure addresses are:
+| Question     | If empty                                                | What to enter                                                                                                                          |
+|--------------|---------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------|
+| Address      | Required                                                | The IP address of the machine. No two machines can have the same address.                                                             |
+| IPv6 address | Required with IPv4 + IPv6                               | Only asked in a dual-stack cluster. An IPv6 address the machine already has, such as `fd00::11`. It must not be link-local.            |
+| Role         | Control plane while the list has none, then worker      | Control planes run Kubernetes itself: use 1, 3 or 5. Workers run your virtual machines.                                               |
+| SSH user     | `root`                                                  | The user the installer logs in as. It must be `root` or have sudo rights.                                                              |
+| SSH key file | Your SSH agent                                          | The private key of this user, on the computer that runs the installer, such as `/home/me/.ssh/id_ed25519`. It must not have a passphrase. |
 
-- Statically assigned (DHCP reservations are not recommended)
-- Accessible from the installer host
-- Within the appropriate network segment
+A new machine starts with the SSH user and key file of the machine before it. If `apply` would refuse the machine,
+such as for an address another machine has, the form stays open with the reason under the field.
 
-**SSH Username**  
-The username with administrative privileges on the target node. This account must have:
+![Add a machine](./assets/5-add-machine-page.png)
 
-- Sudo or root access
-- Permission to install software packages
-- Ability to modify system configurations
+### Storage
 
-**SSH Private Key Path**  
-The filesystem path to the SSH private key file used for passwordless authentication. Verify:
+The disks Ceph takes, and the copies of the data it keeps. This screen shows only when Ceph is chosen. It comes after
+the machines, as it asks about them.
 
-- Key file permissions are set correctly (typically `600`)
-- The corresponding public key is authorized on the target node
-- The key is not passphrase-protected (or ensure proper passphrase handling)
+| Question                | If empty                        | What to enter                                                                                                                                                                                                       |
+|-------------------------|---------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Disks for Ceph          | One filter for every machine    | **One filter for every machine**: each machine matches the filter against the names of its own disks and partitions. **A list per machine**: you name the devices of each machine.                                   |
+| Device filter           | Required                        | With one filter. A regular expression for the names of the disks and partitions Ceph takes, such as `^nvme[1-9]n1$`. With Longhorn too, it must not match `sd` names: Longhorn's volumes have them.                 |
+| Devices of each machine | The machine stores no Ceph data | With a list per machine. The disks, partitions or LVM volumes of the machine, separated by commas: kernel names such as `sdc` or `nvme1n1p3`, or paths such as `/dev/disk/by-id/wwn-0x5000c500a1b2c3d4`, which stay the same after a reboot. |
+| Copies of the data      | The machines that can store data, up to 3 | 1 to 3 copies, each on another machine that can store data. Until you choose, the number follows those machines.                                                                                          |
 
-![Node Configuration](./assets/4-node-config-page.png)
+Ceph formats every disk and partition it takes, unless it holds a file system. Fewer than 3 copies suit test clusters
+only: a failed machine can then take data with it. [Ceph Storage]({{< ref "../../tutorials-howtos/ceph-storage" >}})
+says how to prepare the disks, and how to run Ceph next to Longhorn.
 
-Repeat this configuration for each cluster node. Accurate configuration is critical for successful cluster deployment and ongoing management operations.
+![Storage screen](./assets/6-storage-page.png)
 
----
+### Virtual Machines
 
-### Step 5: Storage Configuration
+How virtual machines run, and what a drain of their machine does to them. Every installation has this screen.
 
-Select the Container Storage Interface (CSI) driver for persistent volume management within the cluster.
+| Question                  | If empty | What to enter                                                                                                                                                                                                                                                                                         |
+|---------------------------|----------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| KVM on every machine      | Yes      | **Yes** when every machine has hardware virtualization, as `/dev/kvm` shows. **No: emulate** for test labs and nested setups without it: virtual machines then run emulated and much slower, also on machines that have KVM.                                                                          |
+| When a machine is drained | Default  | What a running virtual machine does when its machine is drained, as an upgrade does. **LiveMigrate**: it moves to another machine, and the drain waits on one that cannot move. **LiveMigrateIfPossible**: it moves when it can, and stops otherwise. **None**: it stops. **External**: another controller moves it, such as KKP's machine-controller. |
 
-#### Default CSI Driver
+**Default** leaves the drain strategy to `apply`, which picks LiveMigrate when virtual machines can run on more than one
+machine, and None otherwise. They run on the workers, or on the control planes of a cluster without workers. The help
+says which strategy that is for your machines.
 
-Kubermatic Virtualization includes a default CSI implementation (such as Longhorn), which is perfect for your first installation or initial setup, ideal for getting your stack up and running quickly in a test environment. This driver provides:
+Use emulation only on machines without KVM. While it is on, virtual machines started with KVM cannot live-migrate, and
+drains, such as those of an upgrade, stall on them. The other KubeVirt settings, such as live-migration tuning, stay in
+`config.yaml`: see the [Configuration Guide]({{< ref "../../configuration-guide" >}}).
 
-- Basic persistent volume functionality
-- Snapshot capabilities
-- Volume replication for development/testing scenarios
+![Virtual machines screen](./assets/7-virtual-machines-page.png)
 
-#### Production Storage Requirements
+### Review
 
-**Critical Advisory:** The default CSI driver is explicitly not designed, tested, or supported for production workloads. Production environments require enterprise storage solutions that provide:
+The review shows the `config.yaml` the installer will use, and a summary. Use `↑` `↓` to scroll through the file.
 
-- High availability and fault tolerance
-- Performance guarantees and SLAs
-- Backup and disaster recovery integration
-- Vendor support and maintenance commitments
-- Compliance with organizational data protection policies
+`config.yaml` holds only what you answered, in the order of the
+[Configuration Guide]({{< ref "../../configuration-guide" >}}). To see every setting with an explanation, run
+`kubermatic-virtualization config print --full`.
 
-Use of the default CSI driver in production is undertaken at your own risk. Kubermatic provides no warranty, support, or maintenance commitments for the default storage implementation in production scenarios.
+Under the button, the review shows the warnings of `apply` about settings that work but are risky, such as fewer than
+3 copies of the Ceph data. They do not stop the installation.
 
-Consult with your storage team to integrate appropriate enterprise storage solutions for production deployments.
+Press `enter` to save `config.yaml` in the current directory and start the installation. If `apply` would refuse the
+file, the installer stays on the review, shows the reason and saves nothing.
 
-![Storage Configuration](./assets/5-csi-page.png)
+![Review screen](./assets/8-review-page.png)
 
----
+## During and After the Installation
 
-### Step 6: Configuration Review and Validation
+The installer shows its progress in the terminal, and writes the full log to `kubermatic-virtualization.log` in the
+temporary directory of the system, such as `/tmp`.
 
-This critical checkpoint allows verification of all configuration parameters before initiating the installation process. Once confirmed, the installation begins and configuration changes require restarting the entire process.
+When the installation is done, use the kubeconfig it wrote in the current directory:
 
-#### Review Checklist
+```bash
+export KUBECONFIG=kubev-cluster-kubeconfig
+kubectl get nodes
+kubectl get pods --all-namespaces
+```
 
-Carefully verify the following configuration elements:
+If the installation fails, fix the cause and run `kubermatic-virtualization apply -f config.yaml`. Your answers are
+in that file.
 
-**Cluster Topology**
-- Node IP addresses and hostnames
-- SSH usernames and key file paths
-- Node role assignments (control plane, worker)
+## Support
 
-**Network Settings**
-- CIDR block allocation
-- DNS server addresses
-- Gateway configuration
-
-**Service Configuration**
-- Load balancer status and IP range
-- Storage CSI driver selection
-
-**Security Credentials**
-- SSH key file accessibility
-- Node access permissions
-
-![Configuration Review](./assets/6-review-page.png)
-
-#### Final Confirmation
-
-**Warning:** This is the last opportunity to modify configuration parameters. After confirming this screen, the installation process begins immediately and cannot be interrupted without losing progress. Any configuration changes require restarting the installation from the beginning.
-
-Proceed only when you have thoroughly validated all settings and obtained necessary approvals from your infrastructure and security teams.
-
----
-
-### Step 7: Installation Execution and Monitoring
-
-Upon confirmation, the installer initiates the deployment process and provides real-time progress monitoring through detailed logging output.
-
-#### Installation Phases
-
-The installer executes the following operations:
-
-1. **Infrastructure Validation**: Verifies connectivity and prerequisites on all target nodes
-2. **Component Deployment**: Installs control plane services and worker node components
-3. **Network Provisioning**: Configures pod networking and service mesh
-4. **Storage Initialization**: Deploys and configures the selected CSI driver
-5. **Load Balancer Setup**: Provisions MetalLB services (if enabled)
-6. **Health Validation**: Executes comprehensive health checks across all cluster components
-
-#### Progress Monitoring
-
-Real-time log output displays:
-- Current installation phase and progress
-- Component initialization status
-- Warning and error messages (if any)
-- Estimated time to completion
-
-#### Installation Completion
-
-Upon successful deployment, the installer:
-
-1. Performs final health validation across all cluster services
-2. Generates the cluster `kubeconfig` file
-3. Displays connection credentials and access instructions
-
-### Post-Installation
-
-Your Kubermatic Virtualization cluster is now operational. The generated `kubeconfig` file enables cluster management through `kubectl` and other Kubernetes tooling.
-
-#### Next Steps
-
-- Verify cluster health: `kubectl get nodes`
-- Review deployed components: `kubectl get pods --all-namespaces`
-- Configure RBAC policies for cluster access
-- Integrate with organizational monitoring and logging systems
-- Proceed with workload deployment as per your operational requirements
-
-For additional configuration options, troubleshooting guidance, and operational best practices, consult the complete [Kubermatic Virtualization documentation](https://docs.kubermatic.com/kubermatic-virtualization/).
-
----
-
-## Support and Resources
-
-For technical assistance, licensing inquiries, or enterprise support options, contact Kubermatic at [sales@kubermatic.com](mailto:sales@kubermatic.com).
+For technical assistance, licensing inquiries, or enterprise support options, contact Kubermatic at
+[sales@kubermatic.com](mailto:sales@kubermatic.com).
