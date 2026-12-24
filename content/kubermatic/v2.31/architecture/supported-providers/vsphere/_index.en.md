@@ -100,7 +100,7 @@ a technical user (e.g. `cust-ccm-cluster`) is needed. The user should be assigne
       - Remove disk
   - Folder
     - Create folder
-    - Delete dolder
+    - Delete folder
 
 ---
 

@@ -19,7 +19,7 @@ This document will lead through the process of restoring a complete etcd Statefu
 
 ### Pausing the Cluster
 
-Restoring a etcd requires manual intervention.
+Restoring an etcd requires manual intervention.
 As the StatefulSet needs to be modified, the affected cluster needs to be removed from the controllers management:
 
 ```bash
@@ -39,7 +39,7 @@ kubectl -n cluster-xxxxxxxxxx edit statefulset etcd
 
 ### Deleting All PVCs
 
-To ensure that we start on each pod with a empty disk, we delete all PVC's.
+To ensure that we start on each pod with an empty disk, we delete all PVC's.
 The StatefulSet will create new ones with empty PV's automatically.
 
 ```bash

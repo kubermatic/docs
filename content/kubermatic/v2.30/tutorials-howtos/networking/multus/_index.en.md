@@ -102,7 +102,7 @@ $ kubectl exec -it samplepod -- ip address
 
 ## Multus AddonConfig
 
-As an KKP administrator, you can use the following AddonConfig for Multus to display Multus logo in the addon list in KKP UI:
+As a KKP administrator, you can use the following AddonConfig for Multus to display Multus logo in the addon list in KKP UI:
 
 ```yaml
 apiVersion: kubermatic.k8c.io/v1
