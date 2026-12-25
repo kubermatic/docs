@@ -50,7 +50,16 @@ spec:
   sourceURL: https://github.com/kubernetes/ingress-nginx
 ```
 
-The available pre-defined variables can be accessed as normal go template variables with `.Cluster` as the parent object.
+The available pre-defined variables can be accessed as normal go template variables. Most of them have `.Cluster` as the parent object, for example `.Cluster.Name`.
+
+The name of the cluster's datacenter is at the top level: use `.DatacenterName`, not `.Cluster.DatacenterName`. It contains the value of `spec.cloud.dc` of the cluster. If a template uses a field that does not exist, such as `.Cluster.DatacenterName`, KKP cannot render the values and does not install or upgrade the application.
+
+With `.DatacenterName`, one ApplicationDefinition can set different values in each datacenter:
+
+```yaml
+defaultValuesBlock: |
+  storageBackend: '{{ if eq .DatacenterName "dc-a" }}backend-a{{ else if eq .DatacenterName "dc-b" }}backend-b{{ else }}UNMAPPED-{{ .DatacenterName }}{{ end }}'
+```
 
 Additionally if the upstream chart is using [helms native tpl function](https://helm.sh/docs/howto/charts_tips_and_tricks/#using-the-tpl-function) (see example below) double curly bracket syntax can be used to escape these values to be injected later in helm value context.
 

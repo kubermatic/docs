@@ -16,7 +16,7 @@ KKP injects an instance of the `TemplateData` struct into each template. The fol
 Go snippet shows the available information:
 
 ```
-{{< readfile "kubermatic/main/data/applicationdata.go" >}}
+{{< readfile "kubermatic/v2.27/data/applicationdata.go" >}}
 ```
 
 ### A practical example
