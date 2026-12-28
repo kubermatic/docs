@@ -13,10 +13,10 @@ We are only testing our software with specific versions of the components, we ar
 | KubeLB | Kubermatic Kubernetes Platform | Gateway API | Envoy Gateway | NGINX Ingress | Kubernetes |
 |--------|-------------------------------|-------------|---------------|-------------------------|------------|
 | v1.4 | v2.30.4 to v2.30.6, v2.31.0 | v1.4.x, v1.5.x | v1.7.x | v1.10.0+ | v1.27+ |
-| v1.3   | v2.27, v2.28, v2.29, v2.30               | v1.4.0+      | v1.5.0+       | v1.10.0+                  | v1.27+     |
-| v1.2   | v2.27, v2.28, v2.29                | v1.3.0      | v1.3.0+       | v1.10.0+                  | v1.27+     |
+| v1.3 | v2.30.0 to v2.30.3 | v1.4.0+ | v1.5.0+ | v1.10.0+ | v1.27+ |
+| v1.2 | v2.29 | v1.3.0 | v1.3.0+ | v1.10.0+ | v1.27+ |
 
-For KubeLB v1.4 and later, the Kubermatic Kubernetes Platform column lists the KKP releases that ship that KubeLB version. A KKP release can also appear in the row of an older KubeLB version. In that case, use the row of the newer version.
+The Kubermatic Kubernetes Platform column lists the KKP releases that ship that KubeLB version.
 
 ## Bundled Versions
 

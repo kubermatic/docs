@@ -14,12 +14,12 @@ KubeLB supports [ingress-nginx](https://kubernetes.github.io/ingress-nginx/) for
 | v1.6 | v2.32 (upcoming) | v1.6.x | v1.9.x | v1.10.0+ | v1.27+ |
 | v1.5 | v2.30.7+, v2.31.1+ | v1.5.x, v1.6.x | v1.8.x | v1.10.0+ | v1.27+ |
 | v1.4 | v2.30.4 to v2.30.6, v2.31.0 | v1.4.x, v1.5.x | v1.7.x | v1.10.0+ | v1.27+ |
-| v1.3   | v2.27, v2.28, v2.29, v2.30               | v1.4.0+      | v1.5.0+       | v1.10.0+                  | v1.27+     |
-| v1.2   | v2.27, v2.28, v2.29                | v1.3.0      | v1.3.0+       | v1.10.0+                  | v1.27+     |
+| v1.3 | v2.30.0 to v2.30.3 | v1.4.0+ | v1.5.0+ | v1.10.0+ | v1.27+ |
+| v1.2 | v2.29 | v1.3.0 | v1.3.0+ | v1.10.0+ | v1.27+ |
 
 The Kubernetes version column records the versions covered by testing. KubeLB Helm charts do not enforce a `kubeVersion` constraint.
 
-For KubeLB v1.4 and later, the Kubermatic Kubernetes Platform column lists the KKP releases that ship that KubeLB version. A KKP release can also appear in the row of an older KubeLB version. In that case, use the row of the newer version.
+The Kubermatic Kubernetes Platform column lists the KKP releases that ship that KubeLB version.
 
 ## Bundled Versions
 
