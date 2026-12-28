@@ -25,6 +25,8 @@ The Kubermatic Kubernetes Platform column lists the KKP releases that ship that 
 
 The matrix lists minor versions. This table lists the exact versions that each KubeLB release bundles. The bundled Envoy Gateway is not always the newest patch release. Compare it with the [Envoy Gateway security advisories](https://github.com/envoyproxy/gateway/security/advisories).
 
+KubeLB v1.6.0 is tested with Envoy Gateway v1.9.2. Later v1.9 patch releases, such as v1.9.5, are not tested with KubeLB yet.
+
 | KubeLB | kubelb-addons chart | Envoy Gateway | Envoy Gateway end of life | Gateway API CRDs (management cluster) | Gateway API CRDs (tenant cluster) |
 |--------|---------------------|---------------|---------------------------|---------------------------------------|-----------------------------------|
 | v1.6.0 | v0.6.0 | v1.9.2 | 2027-02-14 | v1.6.1 | v1.6.1 |
