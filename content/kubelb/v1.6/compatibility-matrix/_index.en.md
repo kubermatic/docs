@@ -19,6 +19,8 @@ KubeLB supports [ingress-nginx](https://kubernetes.github.io/ingress-nginx/) for
 
 The Kubernetes version column records the versions covered by testing. KubeLB Helm charts do not enforce a `kubeVersion` constraint.
 
+For KubeLB v1.4 and later, the Kubermatic Kubernetes Platform column lists the KKP releases that ship that KubeLB version. A KKP release can also appear in the row of an older KubeLB version. In that case, use the row of the newer version.
+
 ## Bundled Versions
 
 The matrix lists minor versions. This table lists the exact versions that each KubeLB release bundles. The bundled Envoy Gateway is not always the newest patch release. Compare it with the [Envoy Gateway security advisories](https://github.com/envoyproxy/gateway/security/advisories).
@@ -28,6 +30,8 @@ The matrix lists minor versions. This table lists the exact versions that each K
 | v1.6.0 | v0.6.0 | v1.9.2 | 2027-02-14 | v1.6.1 | v1.6.1 |
 | v1.5.0 to v1.5.2 | v0.5.0 | v1.8.3 | 2026-11-08 | v1.5.1 | v1.6.1 |
 | v1.4.0 to v1.4.4 | v0.4.0 | v1.7.2 | 2026-08-05 | v1.4.1 | v1.5.1 |
+
+After the end-of-life date, do not expect security fixes for that Envoy Gateway minor version.
 
 The `kubelb-addons` chart installs Envoy Gateway and the Gateway API CRDs in the management cluster if you enable the `envoy-gateway` addon. The KubeLB CCM installs the Gateway API CRDs in the tenant cluster if you set `kubelb.installGatewayAPICRDs` to `true`.
 
