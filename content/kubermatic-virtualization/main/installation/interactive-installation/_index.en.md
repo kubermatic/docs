@@ -72,6 +72,7 @@ What to install. Each choice brings the screens it needs, and the list of steps 
 | IP family     | IPv4, IPv4 + IPv6 | IPv4 + IPv6 makes a dual-stack cluster: pods and services get an IPv6 address next to their IPv4 one, and IPv4 stays the primary family. It adds the IPv6 ranges to the Network screen and an IPv6 address to each machine. IPv6 alone is not supported. You cannot change the IP family after the installation. |
 | Load balancer | None, MetalLB     | MetalLB gives each service of type `LoadBalancer` an address from a range you choose, and adds the Load balancer screen for that range. With None, those services get no outside address. |
 | Storage       | None, Longhorn, Ceph, Longhorn + Ceph | Longhorn, the default CSI driver, keeps the disks of virtual machines on the machines themselves. Ceph, run by Rook, takes empty disks or partitions of the machines, and adds the Storage screen. With both, Ceph's `ceph-block` is the default storage class and Longhorn stays available. With None, bring your own storage class, or provide volumes by hand. |
+| VM import from vSphere | On, off | On installs Forklift, which imports virtual machines from VMware vSphere, and adds copy offload to the Virtual Machines screen. Off installs no Forklift, and no virtual machine can be imported. [VM Migration from vSphere]({{< ref "../../tutorials-howtos/vm-migration" >}}) describes the import. |
 
 {{% notice warning %}}
 Longhorn is for evaluation and staging only. Kubermatic does not support it in production, nor guarantee its upkeep,
@@ -198,12 +199,14 @@ says how to prepare the disks, and how to run Ceph next to Longhorn.
 
 ### Virtual Machines
 
-How virtual machines run, and what a drain of their machine does to them. Every installation has this screen.
+How virtual machines run, and what a drain of their machine does to them. Every installation has this screen. With
+VM import from vSphere on, it also asks about copy offload.
 
 | Question                  | If empty | What to enter                                                                                                                                                                                                                                                                                         |
 |---------------------------|----------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | KVM on every machine      | Yes      | **Yes** when every machine has hardware virtualization, as `/dev/kvm` shows. **No: emulate** for test labs and nested setups without it: virtual machines then run emulated and much slower, also on machines that have KVM.                                                                          |
 | When a machine is drained | Default  | What a running virtual machine does when its machine is drained, as an upgrade does. **LiveMigrate**: it moves to another machine, and the drain waits on one that cannot move. **LiveMigrateIfPossible**: it moves when it can, and stops otherwise. **None**: it stops. **External**: another controller moves it, such as KKP's machine-controller. |
+| Copy offload for VM import | Off | Only with VM import from vSphere. The storage array copies the disks of an imported virtual machine itself, instead of the cluster. It needs a SAN-backed source datastore and a matching Trident StorageClass on the same array, as [Platform Feature Gates]({{< ref "../../configuration-guide#platform-feature-gates" >}}) describes. |
 
 **Default** leaves the drain strategy to `apply`, which picks LiveMigrate when virtual machines can run on more than one
 machine, and None otherwise. They run on the workers, or on the control planes of a cluster without workers. The help
