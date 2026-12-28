@@ -74,6 +74,7 @@ What to install. Each choice brings the screens it needs, and the list of steps 
 | Storage       | None, Longhorn, Ceph, Longhorn + Ceph | Longhorn, the default CSI driver, keeps the disks of virtual machines on the machines themselves. Ceph, run by Rook, takes empty disks or partitions of the machines, and adds the Storage screen. With both, Ceph's `ceph-block` is the default storage class and Longhorn stays available. With None, bring your own storage class, or provide volumes by hand. |
 | Web dashboard | On, off | On installs the web UI and the API server behind it, and adds the Dashboard screen. Off leaves the cluster to `kubectl`. |
 | VM import from vSphere | On, off | On installs Forklift, which imports virtual machines from VMware vSphere, and adds copy offload to the Virtual Machines screen. Off installs no Forklift, and no virtual machine can be imported. [VM Migration from vSphere]({{< ref "../../tutorials-howtos/vm-migration" >}}) describes the import. |
+| KDP integration | On, off | On connects KubeV to the Kubermatic Developer Platform, and adds the KDP screen. It turns the web dashboard on too, with an OIDC login. Off leaves KubeV on its own. |
 
 {{% notice warning %}}
 Longhorn is for evaluation and staging only. Kubermatic does not support it in production, nor guarantee its upkeep,
@@ -247,7 +248,37 @@ To log in with Dex installed by KubeV, configure `idp.dex` and the OIDC login in
 [Configuration Guide]({{< ref "../../configuration-guide#using-oidc-with-the-in-cluster-dex" >}}) describes. The
 service port, the replicas and the other dashboard settings stay in `config.yaml` too.
 
+With KDP, the login is always the OIDC provider, so the screen does not ask for it, and the public URL is required:
+KDP links to it from every project.
+
 ![Dashboard screen](./assets/8-dashboard-page.png)
+
+### KDP
+
+Where KDP runs, and who administers KubeV in it. This screen shows only when the KDP integration is chosen.
+
+| Question           | If empty                                     | What to enter                                                                                                                                                                                       |
+|--------------------|----------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| KDP runs           | On this cluster                              | **On this cluster**: the installation puts kcp and the KDP dashboard on this cluster, and registers KubeV in them. **Elsewhere**: KubeV joins a KDP that runs already.                                |
+| kcp URL            | Required                                     | Only with KDP elsewhere. The address of the kcp front proxy of that KDP, such as `https://kcp.example.com:8443`, without `/clusters`. It must use https.                                            |
+| Admin email        | Required on this cluster, without a group    | The email of the first platform admin of KubeV, as your OIDC provider puts it in the token.                                                                                                         |
+| Admin group        | No group                                     | An OIDC group whose members are all platform admins of KubeV.                                                                                                                                       |
+| Provider workspace | `root:kubev`                                 | The kcp workspace that holds the API of KubeV, for KDP projects to bind. It must be under `root`, not `root` itself.                                                                                |
+| Base domain        | `localhost`, through `kubectl port-forward`  | Only with KDP on this cluster. Users reach the KDP dashboard at `dashboard.<base>` and kcp at `kcp.<base>`. Publish both yourself: the installation adds no ingress.                                |
+| Tenant NICs        | Tenants get no underlay subnets              | The NICs of the machines that underlay subnets of KDP tenants may use: names or globs separated by commas, such as `ens[0-9]*,eth1`.                                                                |
+
+With KDP elsewhere, the installation cannot register KubeV in that KDP: it has no login for it. When the installation
+is done, the installer prints the command that does it, to run with the kubeconfig of a kcp admin:
+
+```bash
+kubermatic-virtualization kdp connect -f config.yaml --kcp-kubeconfig <kubeconfig of a kcp admin>
+```
+
+[Same-layer KDP]({{< ref "../../kdp-integration/installation/same-layer" >}}) and
+[External KDP]({{< ref "../../kdp-integration/installation/external-kdp" >}}) describe both ways in full. A nested KDP,
+your own CA for KDP and the other KDP settings stay in `config.yaml`.
+
+![KDP screen](./assets/9-kdp-page.png)
 
 ### Review
 
@@ -263,7 +294,7 @@ Under the button, the review shows the warnings of `apply` about settings that w
 Press `enter` to save `config.yaml` in the current directory and start the installation. If `apply` would refuse the
 file, the installer stays on the review, shows the reason and saves nothing.
 
-![Review screen](./assets/9-review-page.png)
+![Review screen](./assets/10-review-page.png)
 
 ## During and After the Installation
 
