@@ -54,6 +54,16 @@ What this means for your VMs:
 
 To keep the previous behavior on every VM, set `kubevirt.evictionStrategy: None`.
 
+### VMs on Limited Underlay Subnets Get a Host Rule
+
+An underlay subnet can be limited to some hosts with a `nodeSelector`. From v1.4.0, KubeV keeps the VMs on
+such a subnet on those hosts. Running VMs show that a restart is required, and follow the rule after it.
+VMs on subnets that cover every host do not change.
+
+### New VM Pools Spread Across Hosts
+
+New pools created in the dashboard prefer different hosts for their VMs. Existing pools stay as they are.
+
 ## After the Upgrade
 
 ### Restart VMs to Pick Up the New Default

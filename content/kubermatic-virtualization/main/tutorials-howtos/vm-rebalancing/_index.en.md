@@ -7,7 +7,8 @@ weight = 5
 VM rebalancing moves VMs back into line with their spreading rules. With it enabled, KubeV runs the
 <a href="https://github.com/kubernetes-sigs/descheduler" target="_blank" rel="noopener noreferrer">Kubernetes descheduler</a>,
 which finds VMs that break a spreading rule and live-migrates them. The Kubernetes scheduler picks the
-new host, so a VM lands where the rule holds again. It is off by default.
+new host, so a VM lands where the rule holds again. It can also even out the CPU load of the hosts. It is
+off by default.
 
 ## Why VMs end up on the same host
 
@@ -37,8 +38,68 @@ To keep the cluster calm, per 5-minute cycle:
 - a VM that started or moved less than an hour ago is left alone;
 - a VM that no other host can take, for example one pinned to its host, is skipped.
 
-Rebalancing does not look at load. It does not repair preferred (soft) anti-affinity, node affinity,
-or anything other than the two kinds of rule above.
+It does not repair preferred (soft) anti-affinity, node affinity, or anything other than the two kinds
+of rule above.
+
+With static workers, only the workers are looked at: VMs do not run on the control plane nodes then.
+
+## Load balancing
+
+The scheduler places a VM by the CPU it requests, not by the CPU it uses, so one host can be busy while
+another is idle. Set a load level to even that out:
+
+```yaml
+rebalancing:
+  enabled: true
+  load: Moderate
+```
+
+| Level | A host is idle below | A host is busy above |
+|---|---|---|
+| `Disabled` (default) | - | - |
+| `Conservative` | 20% CPU | 70% CPU |
+| `Moderate` | 30% CPU | 50% CPU |
+| `Aggressive` | 40% CPU | 50% CPU |
+
+VMs move only while at least one host is busy **and** at least one is idle. The limits above apply here
+too, and broken spreading rules are repaired first.
+
+Good to know:
+
+- VMs are picked by priority, not by how much CPU they use, so an idle VM can move first.
+- The scheduler picks the new host by CPU requests. That is usually the idle host, but not always.
+- When a worker reports no metrics, load balancing skips the cycle. Spreading rules are still repaired.
+- Only CPU is looked at. The memory of a VM, as the host sees it, rarely goes down again, so balancing on
+  it would mostly cause migrations without a benefit.
+
+{{% notice warning %}}
+VMs that the KKP machine-controller created are replaced, not live-migrated. With a load level, a user
+cluster node can be replaced because of load. Give those VMs the level `Disabled` with a placement policy
+to prevent that.
+{{% /notice %}}
+
+### A level for a group of VMs
+
+A [placement policy]({{< ref "../placement-policies" >}}) can give its VMs another level than the
+cluster's, for example `Disabled` for databases and `Aggressive` for CI runners:
+
+```yaml
+apiVersion: virtualization.k8c.io/v1alpha1
+kind: PlacementPolicy
+metadata:
+  name: ci-runners
+  namespace: ci
+spec:
+  selector:
+    vmSelector:
+      matchLabels:
+        app: runner
+  rebalancing:
+    load: Aggressive
+```
+
+A running VM follows a new level after its next restart. Group levels need `rebalancing.enabled: true`,
+and work with `load: Disabled` for the cluster too.
 
 ## Requirements
 
@@ -110,6 +171,9 @@ kubectl -n <namespace> patch vm <name> --type merge \
 
 The pod still carries the old label until the VM is next stopped and started.
 
+To keep a group of VMs where they are, use a [placement policy]({{< ref "../placement-policies" >}}) with
+`rebalancing.allowed: false`.
+
 ## Upgrades and maintenance
 
 An upgrade with `kubermatic-virtualization apply` drains the nodes one after another. To the
@@ -129,9 +193,41 @@ successful `apply`.
 A manual `kubectl drain` does not pause rebalancing. The drained node is cordoned, so no VM is
 moved onto it, but VMs can still move between the other nodes while you work.
 
+## Monitoring
+
+The descheduler serves metrics over HTTPS on port 10258 of its Service in `kube-system`. With the
+`observability` section set, KubeV's OpenTelemetry Collector gathers them.
+
+The descheduler does not count the VMs it moved, because KubeVirt finishes the migration later. Use
+KubeVirt's own metric for that; it also counts the migrations of node drains and of users.
+
+| Metric | Meaning |
+|---|---|
+| `descheduler_pods_evicted_total{result="error"}` | Moves that KubeVirt refused, for example because the VM cannot live-migrate |
+| `descheduler_pods_evicted_total{result="success"}` | With `dryRun`, moves it would have made |
+| `descheduler_loop_duration_seconds_count` | Goes up by one every cycle |
+| `kubevirt_vmi_migration_phase_transition_time_from_creation_seconds_count` | Migrations that reached a `phase`, such as `Succeeded` or `Failed` |
+
+Alert expressions to start from; adjust the limits to your cluster:
+
+```promql
+# Moves keep being refused
+sum by (namespace, strategy) (increase(descheduler_pods_evicted_total{result="error"}[1h])) > 5
+
+# Migrations keep failing
+sum(increase(kubevirt_vmi_migration_phase_transition_time_from_creation_seconds_count{phase="Failed"}[1h])) > 3
+
+# More migrations than usual
+sum(increase(kubevirt_vmi_migration_phase_transition_time_from_creation_seconds_count{phase="Succeeded"}[1h])) > 12
+
+# The descheduler is gone (expected while an upgrade drains nodes)
+absent(descheduler_build_info)
+```
+
 ## Spreading rules for KKP and KubeLB VMs
 
-Rebalancing repairs the rules VMs already have; it does not add any. Keep the machine-controller's
+Rebalancing repairs the rules VMs already have; it does not add any. Add rules with a
+[placement policy]({{< ref "../placement-policies" >}}), or with the spread setting of a VM pool. Keep the machine-controller's
 default soft spread on `kubernetes.io/hostname` for the MachineDeployments of KKP and KubeLB
 clusters, or set your own in the MachineDeployment's `cloudProviderSpec.topologySpreadConstraints`.
 Prefer `ScheduleAnyway`: a VM is still created when the hosts are short, and rebalancing spreads it
@@ -140,6 +236,10 @@ get stuck when there are as many VMs as hosts.
 
 ## Compared to vSphere DRS
 
-Like DRS, rebalancing moves running VMs with live migration and follows the VMs' placement rules.
-Unlike DRS, it does not balance CPU or memory load and only repairs spreading rules. It has two modes
-instead of DRS's automation levels: it moves VMs, or, with `dryRun`, only logs the moves it would make.
+| DRS | KubeV |
+|---|---|
+| VM and host rules | [Placement policies]({{< ref "../placement-policies" >}}) |
+| Rule repair | `rebalancing.enabled` |
+| Migration threshold | `rebalancing.load`, for the cluster or per policy. CPU only, no memory |
+| Manual mode | `dryRun: true` logs the moves it would make |
+| Initial placement by load | Not available: the scheduler places by CPU and memory requests |

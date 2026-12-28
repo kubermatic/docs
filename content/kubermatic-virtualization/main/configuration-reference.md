@@ -1072,12 +1072,14 @@ The `rebalancing` section turns on VM rebalancing: the Kubernetes descheduler li
 rebalancing:
   enabled: true
   dryRun: false
+  load: Disabled
 ```
 
 | Field | Required | Default | Description |
 |---|---|---|---|
 | `enabled` | No | `false` | Installs the descheduler in `kube-system`, and a Kyverno policy that marks the VMs it may move. Requires VMs to be able to run on more than one node (at least two static workers, or two control plane nodes on a cluster without static workers), and [`kubevirt.evictionStrategy`](#node-drains) unset, `LiveMigrate` or `External`. |
 | `dryRun` | No | `false` | The descheduler logs the VMs it would move and moves none. Has no effect unless `enabled` is set. |
+| `load` | No | `Disabled` | How readily VMs are moved to even out the CPU load of the nodes: `Disabled`, `Conservative`, `Moderate` or `Aggressive`. See [Load balancing]({{< ref "tutorials-howtos/vm-rebalancing#load-balancing" >}}). Has no effect unless `enabled` is set. |
 
 Turning rebalancing off removes the descheduler and the policy. The labels the policy set on VMs stay and have no effect.
 

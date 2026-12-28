@@ -231,6 +231,24 @@ spec:
 
 ---
 
+### Spreading a Pool Across Hosts
+
+By default nothing keeps the VMs of a pool on different hosts, so one host failure can take the whole pool
+down. The pool form of the dashboard has a **Spread VMs across hosts** setting:
+
+| Choice | Effect |
+|---|---|
+| Off | The VMs can all end up on one host |
+| Preferred (default for new pools) | The VMs use different hosts when there is room, and start anyway if not |
+| Required | A VM never shares a host while another host has none. It stays Pending instead, also while a host is drained |
+
+It writes a topology spread constraint on `kubernetes.io/hostname` to
+`spec.virtualMachineTemplate.spec.template.spec.topologySpreadConstraints`. A constraint written by hand is kept
+and shown as custom. With [VM rebalancing]({{< ref "../../../../tutorials-howtos/vm-rebalancing" >}}) enabled,
+VMs that end up on one host later are spread out again.
+
+---
+
 ### How It Works (Similar to Deployment for Pods)
 
 1. Apply the `VirtualMachinePool` manifest. KubeVirt ensures the `my-http-datasource` `DataSource` exists.
