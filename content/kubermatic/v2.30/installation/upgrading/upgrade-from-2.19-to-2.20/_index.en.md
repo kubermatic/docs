@@ -182,7 +182,7 @@ export KUBECONFIG=/path/to/master.kubeconfig
 ```
 
 {{% notice warning %}}
-During the migration, the etcd StatefulSets have to be recreated, which in turn will cause all etcd Pods to be recreated. This causes a short donwtime for the usercluster while the Pods are starting up and etcd is regaining its quorum.
+During the migration, the etcd StatefulSets have to be recreated, which in turn will cause all etcd Pods to be recreated. This causes a short downtime for the usercluster while the Pods are starting up and etcd is regaining its quorum.
 
 To lower the performance impact on seed clusters, the `migrate-crds` command has a `--etcd-timeout` flag which can be used to make the migration wait for each etcd StatefulSet to become ready before proceeding with the next one. The flag takes the maximum time to wait as a Go duration, e.g. "5m" for 5 minutes or "30s" for 30 seconds. By default this function is disabled (set to `0s`).
 
@@ -242,7 +242,7 @@ Use the `kubermatic-installer` as normal to upgrade to KKP 2.20:
 
 Refer to the [CE installation]({{< ref "../../../installation/install-kkp-ce/" >}}) or [EE installation]({{< ref "../../../installation/install-kkp-ee/" >}}) guides for more information.
 
-The new operator will reconcile the master/seed controllers and reset their replica counts, which in turn will will begin to reconcile the user clusters.
+The new operator will reconcile the master/seed controllers and reset their replica counts, which in turn will begin to reconcile the user clusters.
 
 If `Seed` resources are checked into version control, consider downloading the migrated versions from the cluster as well (repeat if using EE and multiple `Seeds`):
 

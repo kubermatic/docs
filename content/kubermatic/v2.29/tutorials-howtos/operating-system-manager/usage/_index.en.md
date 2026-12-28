@@ -4,7 +4,7 @@ date = 2022-01-18T10:07:15+02:00
 weight = 2
 +++
 
-Starting with KKP 2.21, OSM will be enabled by default for all the new user clusters. It is highly recommended to use OSM instead of user-data from machine-controller, which is consideread deprecated and will be removed in the near future.
+Starting with KKP 2.21, OSM will be enabled by default for all the new user clusters. It is highly recommended to use OSM instead of user-data from machine-controller, which is considered deprecated and will be removed in the near future.
 
 OSM can be configured using the dashboard or CLI.
 

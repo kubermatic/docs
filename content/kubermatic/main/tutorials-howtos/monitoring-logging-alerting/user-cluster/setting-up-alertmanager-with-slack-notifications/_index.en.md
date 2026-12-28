@@ -111,7 +111,7 @@ rules:
 
 ![Logs Rule Group](images/create-logs-alert-rule.png?classes=shadow,border, "Creating Rule Group with type Logs")
 
-After those Rule Groups are created, you will be able to to receive alert notifications in your Slack channel like the following:
+After those Rule Groups are created, you will be able to receive alert notifications in your Slack channel like the following:
 
 ![Slack Alerts](images/slack-alerts.png?classes=shadow,border, "Slack Alert Notifications")
 

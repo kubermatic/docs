@@ -4,7 +4,7 @@ date = 2022-01-18T10:07:15+02:00
 weight = 2
 +++
 
-Starting with KKP 2.21, OSM will be enabled by default for all the new user clusters. It is highly recommended to use OSM instead of user-data from machine-controller, which is consideread deprecated and will be removed in the near future.
+Starting with KKP 2.21, OSM will be enabled by default for all the new user clusters. It is highly recommended to use OSM instead of user-data from machine-controller, which is considered deprecated and will be removed in the near future.
 
 OSM can be configured using the dashboard or CLI.
 
@@ -115,6 +115,6 @@ KKP ships default OSPs for different operating systems and it is not recommended
 
 ## Migrating existing clusters
 
-For migrating existing clusters, user can enable OSM using either the CLI or UI. That would enable OSM on the user cluster level. Although the machines will not be rotated automatically. To perform this rotation for existing MachineDeployments please follow the guide at [Rolling Restart MachineDeploments][rolling-restart].
+For migrating existing clusters, user can enable OSM using either the CLI or UI. That would enable OSM on the user cluster level. Although the machines will not be rotated automatically. To perform this rotation for existing MachineDeployments please follow the guide at [Rolling Restart MachineDeployments][rolling-restart].
 
 [rolling-restart]: {{< ref "../../../cheat-sheets/rollout-machinedeployment" >}}

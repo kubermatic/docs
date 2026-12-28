@@ -9,7 +9,7 @@ This chapter covers the monitoring and health assessments of User Clusters run u
 
 ## Using KKP Dashboard for basic assessment
 
-The User Cluster view in KKP Dashboard contains some basic information that can be used for assessment of that specific User Cluster's health. As expected - green light means that the component is running properly, red emans that there's an error. A loading spinner means that status is not yet retrieved or the component is being deployed.
+The User Cluster view in KKP Dashboard contains some basic information that can be used for assessment of that specific User Cluster's health. As expected - green light means that the component is running properly, red means that there's an error. A loading spinner means that status is not yet retrieved or the component is being deployed.
 
 The view can be split into several sections, as displayed in the picture below:
 1. **Control Plane** shows status of the Control Plane components running for the User Cluster.

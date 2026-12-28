@@ -262,7 +262,7 @@ Note: Constraint will still be present in the user cluster namespace on the Seed
 
 To Enable Default Constraints again, you can just remove the `disabled` flag or set it to `false`.
 
-To disable Default Constraintsin the Admin View, click on the green button under `On/Off`
+To disable Default Constraints in the Admin View, click on the green button under `On/Off`
 ![Disable Default Constraint](@/images/ui/default-constraint-on.png?height=200px&classes=shadow,border "Disable Default Constraint")
 
 Enable the constraint by clicking the same button
@@ -321,7 +321,7 @@ When there are multiple AllowedRegistries, we collect all registry prefixes and 
 OPA matches these prefixes with the Pods container `image` field and if it matches with at least one, it allows the Pod to be created/updated.
 They are cluster-scoped and reside in the KKP Master cluster.
 
-Example of a AllowedRegistry:
+Example of an AllowedRegistry:
 
 ```yaml
 apiVersion: kubermatic.k8c.io/v1

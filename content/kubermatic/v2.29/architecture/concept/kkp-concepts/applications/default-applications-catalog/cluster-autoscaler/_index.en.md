@@ -23,7 +23,7 @@ It can be deployed to the user cluster either during the cluster creation or aft
 
 ![Settings for Cluster Autoscaler Application](02-settings-cluster-autoscaler-app.png)
 
-- Under the Application values page section, check the default values and add values if any required to be configured explicitly. Finally click on the `+ Add Application` to deploy the Clustet Autoscaler application to the user cluster.
+- Under the Application values page section, check the default values and add values if any required to be configured explicitly. Finally click on the `+ Add Application` to deploy the Cluster Autoscaler application to the user cluster.
 
 ![Application Values for Cluster Autoscaler Application](03-applicationvalues-cluster-autoscaler-app.png)
 

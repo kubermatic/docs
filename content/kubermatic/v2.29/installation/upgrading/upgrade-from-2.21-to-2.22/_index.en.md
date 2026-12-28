@@ -144,7 +144,7 @@ User Cluster MLA should be upgraded after KKP has been upgraded to 2.22. This ha
 Providing a Helm values file for the User Cluster MLA installation is optional and depends on whether you have passed any non-standard configuration values to your MLA setup in earlier versions (e.g. to set the `StorageClass` for some components) or have set up IAP, you will need to merge all custom Helm values into a shared `mlavalues.yaml` file, similar to the `values.yaml` provided to `kubermatic-installer` for installing a KKP setup. For example, a file configuring IAP and custom Cortex storage would looks like this:
 
 ```yaml
-# This is a example file, do not use it!
+# This is an example file, do not use it!
 #
 # Cortex configuration
 cortex:
