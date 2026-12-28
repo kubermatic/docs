@@ -72,6 +72,7 @@ What to install. Each choice brings the screens it needs, and the list of steps 
 | IP family     | IPv4, IPv4 + IPv6 | IPv4 + IPv6 makes a dual-stack cluster: pods and services get an IPv6 address next to their IPv4 one, and IPv4 stays the primary family. It adds the IPv6 ranges to the Network screen and an IPv6 address to each machine. IPv6 alone is not supported. You cannot change the IP family after the installation. |
 | Load balancer | None, MetalLB     | MetalLB gives each service of type `LoadBalancer` an address from a range you choose, and adds the Load balancer screen for that range. With None, those services get no outside address. |
 | Storage       | None, Longhorn, Ceph, Longhorn + Ceph | Longhorn, the default CSI driver, keeps the disks of virtual machines on the machines themselves. Ceph, run by Rook, takes empty disks or partitions of the machines, and adds the Storage screen. With both, Ceph's `ceph-block` is the default storage class and Longhorn stays available. With None, bring your own storage class, or provide volumes by hand. |
+| Web dashboard | On, off | On installs the web UI and the API server behind it, and adds the Dashboard screen. Off leaves the cluster to `kubectl`. |
 | VM import from vSphere | On, off | On installs Forklift, which imports virtual machines from VMware vSphere, and adds copy offload to the Virtual Machines screen. Off installs no Forklift, and no virtual machine can be imported. [VM Migration from vSphere]({{< ref "../../tutorials-howtos/vm-migration" >}}) describes the import. |
 
 {{% notice warning %}}
@@ -218,6 +219,36 @@ drains, such as those of an upgrade, stall on them. The other KubeVirt settings,
 
 ![Virtual machines screen](./assets/7-virtual-machines-page.png)
 
+### Dashboard
+
+Where users open the web UI, how they log in, and how they reach it. This screen shows only when the web dashboard
+is chosen.
+
+| Question      | If empty                                | What to enter                                                                                                                                                                                                                       |
+|---------------|-----------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Public URL    | The dashboard's address inside the cluster | The address users open the dashboard at, such as `https://kubev.example.com`. After an OIDC login, the browser is sent there. Without it, that address is one inside the cluster, which no browser outside it can open. |
+| Login         | Username and password                   | **Username and password**: user `admin` gets a random password, which the installation writes to the file `kubev-basic-auth-credentials` in the current directory. **OIDC provider**: users log in at a provider you run, such as Keycloak, Entra ID or Dex. **None**: anyone who reaches the dashboard is an admin. |
+| Reach it by   | kubectl port-forward                    | **kubectl port-forward**: nothing is exposed; forward the service `kubev-dashboard` in the namespace `kubermatic-virtualization`. **A port on every machine**: a `NodePort` service, on a port Kubernetes picks from 30000 to 32767. **A MetalLB address**: only with MetalLB, a `LoadBalancer` service with an address from the MetalLB range. |
+| Address       | A free address of the MetalLB range     | Only with a MetalLB address. The address the dashboard gets, such as `10.0.0.201`. It must be in the MetalLB range.                                                                                                                 |
+
+With an OIDC provider, the screen also asks for it:
+
+| Question      | If empty                      | What to enter                                                                                                         |
+|---------------|-------------------------------|-----------------------------------------------------------------------------------------------------------------------|
+| Issuer URL    | Required                      | The address of your provider, such as `https://dex.example.com`. The browsers and the cluster must both reach it.      |
+| Client ID     | `kubev-dashboard`             | The client your provider has for the dashboard. The installer fills in `kubev-dashboard`.                              |
+| Client secret | Required                      | The secret of that client. It is masked as you type it, and written to `config.yaml` as plain text.                    |
+| Redirect URL  | The public URL, then `/auth/callback` | Where the provider sends the browser after a login. Allow it at the provider.                                  |
+
+Without a login, a dashboard on a port of every machine or on a MetalLB address lets in anyone who reaches it, as an
+admin. The screen then asks you to type `yes`, and stays until you do.
+
+To log in with Dex installed by KubeV, configure `idp.dex` and the OIDC login in `config.yaml`, as the
+[Configuration Guide]({{< ref "../../configuration-guide#using-oidc-with-the-in-cluster-dex" >}}) describes. The
+service port, the replicas and the other dashboard settings stay in `config.yaml` too.
+
+![Dashboard screen](./assets/8-dashboard-page.png)
+
 ### Review
 
 The review shows the `config.yaml` the installer will use, and a summary. Use `↑` `↓` to scroll through the file.
@@ -232,7 +263,7 @@ Under the button, the review shows the warnings of `apply` about settings that w
 Press `enter` to save `config.yaml` in the current directory and start the installation. If `apply` would refuse the
 file, the installer stays on the review, shows the reason and saves nothing.
 
-![Review screen](./assets/8-review-page.png)
+![Review screen](./assets/9-review-page.png)
 
 ## During and After the Installation
 
