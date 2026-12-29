@@ -11,7 +11,7 @@ When a user cluster has Flatcar nodes, KKP deploys the
 update-agent to coordinate node reboots after OS updates.
 
 If you manage Flatcar updates with your own tooling, you can disable them. KKP then removes both from the
-affected clusters, and reinstalls them when you enable them again.
+affected clusters, and reinstalls them when you enable them again, if the cluster has Flatcar nodes.
 
 ## Configuration
 
@@ -83,10 +83,11 @@ Neither of the following settings controls whether the operator and agent run:
 
 * `spec.updateWindow` on the `Cluster` only sets the maintenance window in which the operator reboots
   nodes.
-* `operatingSystemSpec.disableAutoUpdate` in a MachineDeployment only stops the Flatcar update engine on
-  its nodes.
+* `operatingSystemSpec.disableAutoUpdate` in a MachineDeployment stops the Flatcar update engine and
+  `locksmithd` on its nodes. The operator and agent still run.
 
 {{% notice warning %}}
-With the operator disabled, KKP no longer coordinates node reboots after Flatcar updates. Make sure
-updates are handled by your own tooling.
+Disabling the operator does not stop Flatcar updates. The update engine still installs them, and nodes
+where `locksmithd` is running can reboot without coordination. If your own tooling replaces the
+nodes, also set `operatingSystemSpec.disableAutoUpdate: true` in the MachineDeployments.
 {{% /notice %}}
