@@ -24,37 +24,39 @@ You can download the binary from the [GitHub Releases][github-releases].
 Find the archive for your operating system and architecture, and download it
 or grab the URL and use it with `wget` or `curl`.
 
-**Version:** version of KubeOne
-**Operating system:** `linux` or `darwin` for macOS
+* **Version:** version of KubeOne
+* **Operating system:** `linux` or `darwin` for macOS
+* **Architecture:** `amd64` or `arm64`
 
 ```
-curl -LO https://github.com/kubermatic/kubeone/releases/download/v<version>/kubeone_<version>_<operating_system>_amd64.zip
+curl -LO https://github.com/kubermatic/kubeone/releases/download/v<version>/kubeone_<version>_<operating_system>_<architecture>.zip
 ```
 
 Extract the archive. On Linux and macOS, you can use `unzip`.
 
 ```
-unzip kubeone_<version>_<operating_system>_amd64.zip -d kubeone_<version>_<operating_system>_amd64
+unzip kubeone_<version>_<operating_system>_<architecture>.zip -d kubeone_<version>_<operating_system>_<architecture>
 ```
 
 Move the `kubeone` binary to your `$PATH`, so you can easily invoke it from
 your terminal.
 
 ```
-sudo mv kubeone_<version>_<operating_system>_amd64/kubeone /usr/local/bin
+sudo mv kubeone_<version>_<operating_system>_<architecture>/kubeone /usr/local/bin
 ```
 
 For a quick way to install the latest version of KubeOne, use
 the following commands:
 
 ```
-OS=$(uname)
+OS=$(uname -s | tr '[:upper:]' '[:lower:]')
+ARCH=$(uname -m | sed -e 's/x86_64/amd64/' -e 's/aarch64/arm64/')
 VERSION=$(curl -w '%{url_effective}' -I -L -s -S https://github.com/kubermatic/kubeone/releases/latest -o /dev/null | sed -e 's|.*/v||')
 
-curl -LO "https://github.com/kubermatic/kubeone/releases/download/v${VERSION}/kubeone_${VERSION}_${OS}_amd64.zip"
+curl -LO "https://github.com/kubermatic/kubeone/releases/download/v${VERSION}/kubeone_${VERSION}_${OS}_${ARCH}.zip"
 
-unzip kubeone_${VERSION}_${OS}_amd64.zip -d kubeone_${VERSION}_${OS}_amd64
-sudo mv kubeone_${VERSION}_${OS}_amd64/kubeone /usr/local/bin
+unzip kubeone_${VERSION}_${OS}_${ARCH}.zip -d kubeone_${VERSION}_${OS}_${ARCH}
+sudo mv kubeone_${VERSION}_${OS}_${ARCH}/kubeone /usr/local/bin
 ```
 
 ## Using package managers
@@ -94,7 +96,7 @@ go install k8c.io/kubeone@main
 ```
 
 If you already have KubeOne repository cloned, you can use `make`
-to install it.s
+to install it.
 
 ```
 make

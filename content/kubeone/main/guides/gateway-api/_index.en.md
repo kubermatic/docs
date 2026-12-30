@@ -18,12 +18,14 @@ KubeOne configuration manifest.
 
 - KubeOne v1.14 or later
 - Cilium selected as the CNI plugin
-- Cilium must be configured with the kube-proxy replacement
+- Cilium must be configured with the kube-proxy replacement (`kubeProxyReplacement: strict`)
+- kube-proxy must not be installed by KubeOne (`clusterNetwork.kubeProxy.skipInstallation: true`). On existing
+  clusters, delete the `kube-proxy` DaemonSet from the `kube-system` namespace first, otherwise `kubeone apply` fails
 - Gateway API CRDs installed on the cluster (see [Installing Gateway API CRDs](#installing-gateway-api-crds))
 
 ## Configuration
 
-To enable Gateway API support in Cilium, set the `enableGatewayAPI` field to `true` under the Cilium CNI configuration in your KubeOne manifest:
+To enable Gateway API support in Cilium, set the `enableGatewayAPI` field to `true` under the Cilium CNI configuration in your KubeOne manifest. Gateway API support requires the kube-proxy replacement, which in turn requires skipping the kube-proxy installation. KubeOne rejects the manifest if any of these fields is missing:
 
 ```yaml
 apiVersion: kubeone.k8c.io/v1beta2
@@ -31,8 +33,11 @@ kind: KubeOneCluster
 name: example
 
 clusterNetwork:
+  kubeProxy:
+    skipInstallation: true
   cni:
     cilium:
+      kubeProxyReplacement: strict
       enableGatewayAPI: true
 ```
 
@@ -48,16 +53,18 @@ kind: KubeOneCluster
 name: example
 
 versions:
-  kubernetes: "v1.32.0"
+  kubernetes: "1.37.2"
 
 clusterNetwork:
   podSubnet: "10.244.0.0/16"
   serviceSubnet: "10.96.0.0/12"
+  kubeProxy:
+    skipInstallation: true
   cni:
     cilium:
+      kubeProxyReplacement: strict
       enableGatewayAPI: true
       enableHubble: true
-      kubeProxyReplacement: true
 ```
 
 ## Installing Gateway API CRDs
@@ -66,10 +73,11 @@ Gateway API CRDs must be installed on the cluster before or alongside enabling t
 
 ### Using kubectl
 
-Install all standard CRDs at once:
+Install all standard CRDs at once. The version should match the Gateway API version supported by the Cilium release that
+KubeOne deploys, which is v1.6.1 for Cilium v1.20:
 
 ```bash
-kubectl apply -f https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.5.1/standard-install.yaml
+kubectl apply --server-side -f https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.6.1/standard-install.yaml
 ```
 
 ### Using a KubeOne Addon
@@ -83,10 +91,12 @@ kind: KubeOneCluster
 name: example
 
 clusterNetwork:
+  kubeProxy:
+    skipInstallation: true
   cni:
     cilium:
+      kubeProxyReplacement: strict
       enableGatewayAPI: true
-      kubeProxyReplacement: true
 
 addons:
   enable: true
@@ -101,8 +111,8 @@ After applying the configuration, verify that Gateway API is enabled in Cilium:
 # Check the Cilium ConfigMap
 kubectl -n kube-system get configmap cilium-config -o yaml | grep enable-gateway-api
 
-# Check Cilium status
-kubectl -n kube-system exec ds/cilium -- cilium-dbg status | grep GatewayAPI
+# Check that the Cilium operator found the Gateway API CRDs
+kubectl -n kube-system logs deployment/cilium-operator | grep -i gateway
 ```
 
 ## Creating a Gateway
@@ -153,7 +163,7 @@ The `enableGatewayAPI` field is part of the `CiliumSpec` struct:
 
 | Field | Description | Type | Default |
 |-------|-------------|------|---------|
-| `kubeProxyReplacement` | Enables eBPF-based kube-proxy replacement | `bool` | `false` |
+| `kubeProxyReplacement` | Enables eBPF-based kube-proxy replacement (`strict` or `disabled`) | `string` | `disabled` |
 | `enableHubble` | Deploys Hubble relay and UI | `bool` | `false` |
 | `enableL2Announcements` | Enables Layer 2 announcement feature | `bool` | `false` |
 | `enableGatewayAPI` | Enables Gateway API support in Cilium | `bool` | `false` |

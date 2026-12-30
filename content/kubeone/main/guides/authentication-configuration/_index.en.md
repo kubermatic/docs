@@ -24,7 +24,7 @@ KubeOne supports the structured authentication configuration as of v1.15. It sup
 - Validating the configuration file before it's rolled out to the cluster
 
 {{% notice note %}}
-The `authenticationConfiguration` feature can't be used together with the [`openidConnect` feature][oidc-tutorial]. The
+The `authenticationConfiguration` feature can't be used together with the [`openidConnect` feature]({{< ref "../../tutorials/creating-clusters-oidc" >}}). The
 `openidConnect` feature configures a single OIDC issuer with the legacy `--oidc-*` flags. Use
 `authenticationConfiguration` if you need anything beyond a single issuer.
 {{% /notice %}}
@@ -199,4 +199,3 @@ When the feature is enabled, KubeOne:
 
 [k8s-authn-config]: https://kubernetes.io/docs/reference/access-authn-authz/authentication/#using-authentication-configuration
 [k8s-cel]: https://kubernetes.io/docs/reference/using-api/cel/
-[oidc-tutorial]: {{< ref "../../tutorials/creating-clusters-oidc" >}}

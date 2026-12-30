@@ -300,9 +300,6 @@ infrastructure and for machine-controller to create the worker nodes.
 | `NUTANIX_PORT`        | The Nutanix API (Prism Central) port |
 | `NUTANIX_USERNAME`    | The username of the Nutanix user |
 | `NUTANIX_PASSWORD`    | The password of the Nutanix user |
-| `NUTANIX_PE_ENDPOINT` | The Nutanix Prism Element endpoint (required by CSI driver) |
-| `NUTANIX_PE_USERNAME` | The username of the Prism Element user (might be different than the Prism Central user) |
-| `NUTANIX_PE_PASSWORD` | The password of the Prism Element user (might be different than the Prism Central user) |
 
 Besides that, the following environment variables are available, but optional.
 
@@ -323,26 +320,30 @@ infrastructure and for machine-controller to create the worker nodes.
 
 ## Default credentials
 
-| Environment Variable | Description                           |
-| -------------------- | ------------------------------------- |
-| `OS_AUTH_URL`        | The URL of OpenStack Identity Service |
-| `OS_USERNAME`        | The username of the OpenStack user    |
-| `OS_PASSWORD`        | The password of the OpenStack user    |
-| `OS_REGION_NAME`     | The name of the OpenStack region      |
-| `OS_DOMAIN_NAME`     | The name of the OpenStack domain      |
-| `OS_TENANT_ID`       | The ID of the OpenStack tenant        |
-| `OS_TENANT_NAME`     | The name of the OpenStack tenant      |
+| Environment Variable | Description                                                            |
+| -------------------- | ---------------------------------------------------------------------- |
+| `OS_AUTH_URL`        | The URL of OpenStack Identity Service                                  |
+| `OS_USERNAME`        | The username of the OpenStack user                                     |
+| `OS_PASSWORD`        | The password of the OpenStack user                                     |
+| `OS_REGION_NAME`     | The name of the OpenStack region                                       |
+| `OS_DOMAIN_NAME`     | The name of the OpenStack domain                                       |
+| `OS_TENANT_ID`       | The ID of the OpenStack tenant (required if `OS_TENANT_NAME` is unset) |
+| `OS_TENANT_NAME`     | The name of the OpenStack tenant (required if `OS_TENANT_ID` is unset) |
 
 ## Application Credentials
 
-| Environment Variable | Description                           |
-| -------------------- | ------------------------------------- |
-| `OS_AUTH_URL`        | The URL of OpenStack Identity Service |
-| `OS_APPLICATION_CREDENTIAL_ID`        | The application credential ID for OpenStack    |
-| `OS_APPLICATION_CREDENTIAL_SECRET`        | The application credential secret for OpenStack    |
-| `OS_AUTH_TYPE`     | The auth type for OpenStack; should be set to v3applicationcredential      |
+| Environment Variable               | Description                                                             |
+| ---------------------------------- | ----------------------------------------------------------------------- |
+| `OS_AUTH_URL`                      | The URL of OpenStack Identity Service                                   |
+| `OS_REGION_NAME`                   | The name of the OpenStack region                                        |
+| `OS_APPLICATION_CREDENTIAL_ID`     | The application credential ID for OpenStack                             |
+| `OS_APPLICATION_CREDENTIAL_SECRET` | The application credential secret for OpenStack                         |
+| `OS_AUTH_TYPE`                     | The auth type for OpenStack; should be set to `v3applicationcredential` |
 
-[OpenStack Application Credentials](https://docs.openstack.org/keystone/xena/user/application_credentials.html)
+If you're using application credentials, make sure that `OS_USERNAME` and
+`OS_PASSWORD` are not set. KubeOne fails if it finds both types of credentials.
+
+See [OpenStack Application Credentials](https://docs.openstack.org/keystone/xena/user/application_credentials.html)
 for more details.
 
 #
@@ -355,12 +356,24 @@ creating the worker nodes.
 For the Terraform reference, please take a look at
 [VMware Cloud Director provider docs](https://registry.terraform.io/providers/vmware/vcd/latest/docs#argument-reference)
 
-| Environment Variable | Description                         |
-| -------------------- | ----------------------------------- |
-| `VCD_USER`     | The username of the VMware Cloud Director user |
-| `VCD_PASSWORD`       | The password of the VMware Cloud Director user   |
-| `VCD_ORG`   | The organization to use for VMware Cloud Director    |
-| `VCD_URL`   | The endpoint of the VMware Cloud Director setup    |
+| Environment Variable | Description                                                  |
+| -------------------- | ------------------------------------------------------------ |
+| `VCD_ORG`            | The organization to use for VMware Cloud Director            |
+| `VCD_URL`            | The endpoint of the VMware Cloud Director setup              |
+| `VCD_VDC`            | The virtual data center to use for VMware Cloud Director     |
+| `VCD_USER`           | The username of the VMware Cloud Director user               |
+| `VCD_PASSWORD`       | The password of the VMware Cloud Director user               |
+| `VCD_API_TOKEN`      | The API token, used instead of `VCD_USER` and `VCD_PASSWORD` |
+
+Set either `VCD_USER` and `VCD_PASSWORD`, or `VCD_API_TOKEN`. KubeOne fails if it
+finds both types of credentials. If you use the API token with Terraform, also set
+`VCD_AUTH_TYPE` to `api_token`.
+
+Besides that, the following environment variable is available, but optional.
+
+| Environment Variable       | Description                                                                     |
+| -------------------------- | ------------------------------------------------------------------------------- |
+| `VCD_ALLOW_UNVERIFIED_SSL` | Allow connecting to VMware Cloud Director without verifying the TLS certificate |
 
 #
 
@@ -725,7 +738,7 @@ cloudProvider:
 {{% tab name="KubeVirt" %}}
 `external: true` instructs KubeOne to deploy the
 [KubeVirt Cloud Controller Manager](https://github.com/kubevirt/cloud-provider-kubevirt).
-KubeOne also deploys the [KubeVirt CSI driver][kubevirt-csi].
+KubeOne also deploys the [KubeVirt CSI driver]({{< ref "../../guides/kubevirt-csi" >}}).
 
 There's no Terraform state on KubeVirt, so the manifest describes the control
 plane VMs with `controlPlane.nodeSets`, and KubeOne creates them in the
@@ -807,7 +820,7 @@ Instead of `-t tf.json`, run `kubeone apply` without the Terraform state:
 kubeone apply -m kubeone.yaml
 ```
 
-See the [KubeVirt Managed Control Plane tutorial]{{< ref "../managed-control-plane/kubevirt" >}}
+See the [KubeVirt Managed Control Plane tutorial]({{< ref "../managed-control-plane/kubevirt" >}})
 for all options.
 {{% /tab %}}
 {{% tab name="Nutanix" %}}
@@ -1128,5 +1141,4 @@ and recommendations.
 [unprovisioning-clusters]: {{< ref "../unprovisioning-clusters" >}}
 [production-recommendations]: {{< ref "../../cheat-sheets/production-recommendations" >}}
 [create-cluster-oidc]: {{< ref "../creating-clusters-oidc" >}}
-[kubevirt-csi]: {{< ref "../../guides/kubevirt-csi" >}}
 [maintenance mode]: https://kubernetes.io/releases/patch-releases/#support-period

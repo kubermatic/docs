@@ -19,6 +19,6 @@ kubectl get pod -A
 `kubeone local` will install services globally! Run it only on a machine that is not used otherwise.
 {{% /notice %}}
 
-See more information about [all-in-one Cluster](local-guide).
+See more information about [all-in-one Cluster][local-guide].
 
 [local-guide]: {{< ref "../guides/local" >}}

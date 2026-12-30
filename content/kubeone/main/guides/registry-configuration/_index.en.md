@@ -44,15 +44,17 @@ The `kubeone mirror-images` command pulls, re-tags, and pushes images to your re
 
 ```bash
 kubeone mirror-images \
-  [--filter base,optional,control-plane] \
-  [--kubernetes-versions v1.37.2,v1.33.5] \
+  [--filter base|optional|control-plane] \
+  [--kubernetes-versions v1.37.2,v1.36.6] \
   [--provider aws,openstack] \
-  [--insecure]  # Allow pushing to insecure registries (HTTP) \
-  --registry <your-registry>
+  [--insecure] \
+  [--dry-run] \
+  <your-registry>
 ```
 
 #### Key Flags:
-- `--filter`: Select image groups (comma-separated):
+- `--filter`: Select the image group to mirror. Only one value can be given. If omitted, all images are mirrored.
+  Kubernetes core components are always included:
   - `base`: Core images (OSM, DNS Cache, Calico, Machine-Controller).
   - `optional`: Add-ons like CCMs and CSI Drivers.
   - `control-plane`: Only Kubernetes core components (kube-apiserver, etcd, etc.).
@@ -61,8 +63,9 @@ kubeone mirror-images \
   Provider-neutral images are always mirrored. Defaults to `none`, which disables filtering and mirrors images for all providers.
   `none` can't be combined with other values. Supported values: `aws`, `azure`, `digitalocean`, `equinixmetal`, `gce`,
   `hetzner`, `kubevirt`, `nutanix`, `openstack`, `vmwareCloudDirector`, `vsphere`.
-- `--insecure`: Skip TLS verification for registries using HTTP (useful for local/insecure setups).
-- `--parallel-image-copy-limit`: Maximum number of images to copy in parallel (default 10)`
+- `--insecure`: Skip TLS verification for registries with untrusted certificates, and allow registries using HTTP (useful for local/insecure setups).
+- `--parallel-image-copy-limit`: Maximum number of images to copy in parallel (default 10).
+- `--dry-run`: Only print the source and destination images, without copying them.
 
 ### Examples
 
@@ -70,7 +73,7 @@ kubeone mirror-images \
 ```bash
 kubeone mirror-images \
   --filter base \
-  --kubernetes-versions v1.37.2,v1.33.5 \
+  --kubernetes-versions v1.37.2,v1.36.6 \
   registry.example.com:5000
 ```
 

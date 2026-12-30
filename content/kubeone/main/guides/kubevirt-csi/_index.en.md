@@ -41,8 +41,9 @@ The first `kubeone apply` with KubeOne v1.15 on an existing KubeVirt cluster rep
 Add `storageClasses` and `volumeSnapshotClasses` to `cloudProvider.kubevirt` in the KubeOneCluster manifest:
 
 ```yaml
-apiVersion: kubeone.k8c.io/v1beta3
+apiVersion: kubeone.k8c.io/v1beta2
 kind: KubeOneCluster
+name: example
 versions:
   kubernetes: "1.37.2"
 cloudProvider:
@@ -83,7 +84,7 @@ and you have to create your own `csi.kubevirt.io` StorageClasses.
 | `volumeBindingMode`     | `Immediate` or `WaitForFirstConsumer`.                                                            | `Immediate` |
 | `allowVolumeExpansion`  | Allows PersistentVolumeClaims of the StorageClass to be expanded.                                 | `false`     |
 | `reclaimPolicy`         | `Delete` or `Retain`.                                                                             | `Delete`    |
-| `bus`                   | Disk bus used to attach the volumes to the VirtualMachines: `virtio`, `scsi` or `sata`.           |             |
+| `bus`                   | Disk bus used to attach the volumes to the VirtualMachines: `virtio`, `scsi` or `sata`.           | `scsi`      |
 | `zones`                 | Restricts the provisioned volumes to the given zones (`topology.kubernetes.io/zone`).             |             |
 | `regions`               | Restricts the provisioned volumes to the given regions (`topology.kubernetes.io/region`).         |             |
 | `labels`                | Labels to set on the StorageClass.                                                                |             |
@@ -182,8 +183,8 @@ kubectl logs -n kubevirt-csi-driver deployment/kubevirt-csi-driver-operator
 ```
 
 If the operator pod isn't running, check that its image can be pulled. When you use a mirror registry, run
-`kubeone config images` to list all images that the registry must have.
+`kubeone config images list --provider kubevirt` to list all images that the registry must have.
 
 [kubevirt-csi-driver]: https://github.com/kubevirt/csi-driver
 [kubevirt-csi-driver-operator]: https://github.com/kubermatic/kubevirt-csi-driver-operator
-[api-reference]: {{< ref "../../references/kubeone-cluster-v1beta3#kubevirtspec" >}}
+[api-reference]: {{< ref "../../references/kubeone-cluster-v1beta2#kubevirtspec" >}}
