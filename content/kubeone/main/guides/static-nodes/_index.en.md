@@ -18,7 +18,7 @@ but they have their own API field called `staticWorkers`:
 # The list of nodes can be overwritten by providing Terraform output.
 # You are strongly encouraged to provide an odd number of nodes and
 # have at least three of them.
-# Remember to only specify your *master* nodes.
+# Remember to only specify your *control plane* nodes.
 controlPlane:
   hosts:
   - publicAddress: '1.2.3.4'
@@ -35,10 +35,10 @@ controlPlane:
     sshAgentSocket: 'env:SSH_AUTH_SOCK'
     # Taints is used to apply taints to the node.
     # If not provided defaults to TaintEffectNoSchedule, with key
-    # node-role.kubernetes.io/master for control plane nodes.
-    # Explicitly empty (i.e. taints: {}) means no taints will be applied.
+    # node-role.kubernetes.io/control-plane for control plane nodes.
+    # Explicitly empty (i.e. taints: []) means no taints will be applied.
     taints:
-    - key: "node-role.kubernetes.io/master"
+    - key: "node-role.kubernetes.io/control-plane"
       effect: "NoSchedule"
 
 # A list of static workers, not managed by MachineController.
@@ -58,7 +58,7 @@ staticWorkers:
     sshPrivateKeyFile: '/home/me/.ssh/id_rsa'
     sshAgentSocket: 'env:SSH_AUTH_SOCK'
     # Taints is used to apply taints to the node.
-    # Explicitly empty (i.e. taints: {}) means no taints will be applied.
+    # Explicitly empty (i.e. taints: []) means no taints will be applied.
     # taints:
     # - key: ""
     #   effect: ""

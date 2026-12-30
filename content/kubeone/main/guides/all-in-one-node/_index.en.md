@@ -18,7 +18,7 @@ Nodes.
 
 ```yaml
 - effect: NoSchedule
-  key: node-role.kubernetes.io/master
+  key: node-role.kubernetes.io/control-plane
 ```
 
 So we need to get rid of them.
@@ -26,12 +26,19 @@ So we need to get rid of them.
 ## How to remove the default control plane taint?
 
 In order to remove the default taints from the control plane Nodes we need to
-ether edit the terraform output (in case when it's in use) or to specify empty
-tains array in the YAML.
+either edit the terraform output (in case when it's in use) or to specify empty
+taints array in the YAML.
+
+KubeOne applies taints only when it provisions a Node. To remove the taint from a
+Node that is already part of the cluster, run:
+
+```bash
+kubectl taint nodes <node-name> node-role.kubernetes.io/control-plane:NoSchedule-
+```
 
 ### Drop control plane taints using terraform output
 
-In the `output.tf` file, add `untaint = true` to the `control_plane` like shows
+In the `output.tf` file, add `untaint = true` to the `control_plane` like shown
 in the diff below.
 
 ```diff
@@ -59,7 +66,7 @@ In case if you don't use terraform but rather write whole config manually:
    hosts:
      - publicAddress: "x.x.x.1"
        hostname: "k1-cp-1"
-+     taints: []
++      taints: []
 ```
 
 [taints-glossary]: https://kubernetes.io/docs/reference/glossary/?core-object=true#term-taint
