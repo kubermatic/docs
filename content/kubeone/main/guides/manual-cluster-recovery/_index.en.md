@@ -230,8 +230,20 @@ ones.
 Unprovision the cluster by running the `reset` command such as:
 
 ```bash
-kubeone reset config.yaml -t tf.json --destroy-workers=false
+kubeone reset --manifest kubeone.yaml -t tf.json \
+  --destroy-workers=false \
+  --remove-volumes=false \
+  --remove-lb-services=false
 ```
+
+{{% notice warning %}}
+Make sure to set all three flags to `false`, as they default to `true`. Otherwise,
+if the Kubernetes API is still reachable, KubeOne **permanently deletes** the
+worker nodes managed by machine-controller, the dynamically provisioned volumes
+that don't have the `Retain` reclaim policy, and the `LoadBalancer` Services. If
+the Kubernetes API is not reachable, the command fails without resetting the
+nodes.
+{{% /notice %}}
 
 After this is done, ensure that the `/etc/kubernetes` directory is empty on all
 control plane instances. You can do that by SSH-ing to each instance and
