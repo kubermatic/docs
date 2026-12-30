@@ -92,6 +92,7 @@ Every node entry (control plane and worker alike) supports the following fields:
 | `annotations` | No | `{}` | Kubernetes node annotations to apply or remove. |
 | `tunnelInterface` | No | — | Per-node override for the Kube-OVN overlay NIC. See [Tunnel Interface](#tunnel-interface). |
 | `kubelet` | No | — | Per-node kubelet settings that override the cluster-wide `kubeletConfig`. See [Kubelet Configuration](#kubelet-configuration). |
+| `ipv6Addresses` | With `ipFamily: IPv4+IPv6` | — | IPv6 addresses of the node. See [Dual-Stack](#dual-stack-ipv4--ipv6). |
 | `cephDevices` | No | — | The disks, partitions or LVM logical volumes of this node that Ceph takes, in place of `storage.ceph.deviceFilter`: kernel names such as `sdc`, or paths such as `/dev/disk/by-id/wwn-0x5000c500a1b2c3d4` or `/dev/ubuntu-vg/ceph`. Needs `storage.ceph`. See [Ceph](#ceph). |
 
 **SSH key requirements:**
@@ -140,7 +141,64 @@ All CIDR ranges are validated at load time and must not overlap with one another
 | `gatewayIP` | No | — | Default gateway for pod traffic leaving the cluster. Must be a valid IP within `networkCIDR`. |
 | `tunnelInterface` | No | — | Physical NIC used for Kube-OVN inter-node overlay traffic. See below. |
 
-> **Fixed after installation:** `dnsServerIP` and `serviceCIDR` can't be changed once the cluster is installed. On an installed cluster, `apply` stops before it changes anything if `serviceCIDR` differs from the range the cluster runs with. Clusters installed before v1.3 run `10.96.0.0/12`, whatever their file said, because older installers ignored the field: set `10.96.0.0/12` there, or leave the field out.
+> **Fixed after installation:** `dnsServerIP`, `serviceCIDR`, `ipFamily` and `serviceCIDRV6` can't be changed once the cluster is installed. On an installed cluster, `apply` stops before it changes anything if `serviceCIDR` differs from the range the cluster runs with. Clusters installed before v1.3 run `10.96.0.0/12`, whatever their file said, because older installers ignored the field: set `10.96.0.0/12` there, or leave the field out.
+
+### Dual-Stack (IPv4 + IPv6)
+
+The host cluster is IPv4-only by default. Set `ipFamily: "IPv4+IPv6"` to install a dual-stack cluster, with IPv4 as the primary family, and give every host an IPv6 address:
+
+```yaml
+networkConfiguration:
+  ipFamily: "IPv4+IPv6"
+  networkCIDR: "10.244.0.0/16"
+  gatewayIP: "10.244.0.1"
+  serviceCIDR: "10.96.0.0/12"
+  networkCIDRV6: "fd00:10:16::/112"
+  gatewayIPV6: "fd00:10:16::1"
+  serviceCIDRV6: "fd00:10:96::/112"
+
+controlPlane:
+  hosts:
+    - address: "192.168.1.10"
+      ipv6Addresses:
+        - "fd00:192:168:1::10"
+      sshUsername: "ubuntu"
+      sshPrivateKeyFile: "/home/ops/.ssh/id_rsa"
+
+staticWorkers:
+  hosts:
+    - address: "192.168.1.20"
+      ipv6Addresses:
+        - "fd00:192:168:1::20"
+      sshUsername: "ubuntu"
+      sshPrivateKeyFile: "/home/ops/.ssh/id_rsa"
+```
+
+| Field | Required | Default | Description |
+|---|---|---|---|
+| `ipFamily` | No | `IPv4` | `IPv4` or `IPv4+IPv6`. IPv6-only and IPv6-primary clusters are not supported. |
+| `networkCIDRV6` | No | `fd00:10:16::/112` | IPv6 pod network CIDR. The prefix must be `/120` or shorter. |
+| `gatewayIPV6` | No | First address of `networkCIDRV6` | Gateway of the IPv6 pod network. Must be within `networkCIDRV6`. |
+| `serviceCIDRV6` | No | `fd00:10:96::/112` | IPv6 service network CIDR. The prefix must be `/108` or longer, and it must not overlap `networkCIDRV6`. |
+
+Rules that apply to a dual-stack cluster:
+
+- `networkCIDR`, `serviceCIDR` and `gatewayIP` stay IPv4. The IPv6 values go into the `V6` fields. If `gatewayIP` is unset, it defaults to the first address of `networkCIDR`.
+- Every control plane and static worker host needs at least one entry in `ipv6Addresses`. The address must already be configured on the node and must be a global or unique-local address, not link-local. Only the first entry is announced to the Kubernetes control plane.
+- The IPv6 fields and `ipv6Addresses` are rejected on an IPv4 cluster.
+- Choose the family at installation time. `ipFamily` and the service ranges can't be changed on an installed cluster, so an existing IPv4 cluster can't be converted.
+
+The installer passes the ranges to KubeOne and installs Kube-OVN in `dual_stack` mode.
+
+To generate such a configuration, use the `config print` flags `--ip-family`, `--network-cidr-v6`, `--gateway-ip-v6` and `--service-cidr-v6`. In `--control-plane-hosts` and `--worker-hosts`, separate several IPv6 addresses of one host with semicolons:
+
+```bash
+kubermatic-virtualization config print \
+  --ip-family IPv4+IPv6 \
+  --control-plane-hosts "address:192.168.1.10,ipv6Addresses:fd00:192:168:1::10,sshUsername:ubuntu,sshPrivateKeyFile:/home/ops/.ssh/id_rsa"
+```
+
+These settings cover the host cluster network. For dual-stack tenant subnets and their traffic through the edge router, see [Dual-Stack on the AZ Edge Router]({{< ref "architecture/concepts/networks/az-edge-router/dual-stack" >}}).
 
 ### Tunnel Interface
 

@@ -6,7 +6,7 @@ weight = 20
 
 In `bgp-per-vrf` mode each VPC gets its **own** underlay VLAN, attached as a dedicated external
 NIC and enslaved to that VPC's VRF. FRR runs a per-VRF BGP session over it, advertising the
-VPC's subnets as plain IPv4 unicast — no VXLAN, routed natively on the wire.
+VPC's subnets as plain unicast routes (IPv4, and IPv6 with [dual-stack](../dual-stack/)) — no VXLAN, routed natively on the wire.
 
 ```mermaid
 flowchart LR

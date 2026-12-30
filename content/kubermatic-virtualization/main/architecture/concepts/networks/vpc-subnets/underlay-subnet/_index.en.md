@@ -24,6 +24,8 @@ spec:
     - 10.200.0.254
 ```
 
+For a dual-stack VLAN, set `protocol: Dual` and give `cidrBlock`, and `gateway` if set, as `IPv4,IPv6` pairs, for example `10.200.0.0/24,fd00:200::/64` and `10.200.0.254,fd00:200::254`. The rules are those of [dual-stack subnets](../#dual-stack-subnets).
+
 For the full field list, see the [CRD reference](../../../../../references/crds/).
 
 ## Things that are easy to get wrong
