@@ -21,14 +21,47 @@ You can revert the provision process using the `reset` command, such as:
 kubeone reset --manifest kubeone.yaml -t tf.json
 ```
 
-This command removes all worker nodes (by removing the MachineDeployment
-objects) and runs `kubeadm reset` on each control plane node to remove the
-Kubernetes installation. If you want to opt-out from removing worker nodes
-(MachineDeployments), you can set the `--destroy-workers` flag to `false`:
+By default, this command:
+
+* deletes all `LoadBalancer` Services, so that the cloud provider load balancers
+  created for them are removed
+* deletes all PersistentVolumeClaims and the Pods that use them. Dynamically
+  provisioned volumes are deleted too, unless they have the `Retain` reclaim
+  policy
+* removes all worker nodes managed by machine-controller (by removing the
+  MachineDeployment objects)
+* runs `kubeadm reset` on each control plane node and static worker node to
+  remove the Kubernetes installation
+
+{{% notice warning %}}
+Deleted volumes can't be recovered. Back up all data that you want to keep
+before running `kubeone reset`, or keep the volumes by using
+`--remove-volumes=false`.
+{{% /notice %}}
+
+You can opt out of the first three steps by setting the appropriate flag to
+`false`:
+
+| Flag                   | Default | Description                                                             |
+| ---------------------- | ------- | ----------------------------------------------------------------------- |
+| `--remove-lb-services` | `true`  | Delete all `LoadBalancer` Services                                      |
+| `--remove-volumes`     | `true`  | Delete PersistentVolumeClaims and their unretained volumes              |
+| `--destroy-workers`    | `true`  | Remove all worker nodes managed by machine-controller                   |
+
+For example, to keep the volumes:
 
 ```bash
-kubeone reset --manifest kubeone.yaml -t tf.json --destroy-workers=false
+kubeone reset --manifest kubeone.yaml -t tf.json --remove-volumes=false
 ```
+
+Resources that you opt out of removing are left at the cloud provider, and you
+have to delete them manually once you don't need them anymore.
+
+These three steps require access to the Kubernetes API. If the API is not
+reachable, `kubeone reset` fails unless all three flags are set to `false`. With
+the [managed control plane][managed-control-plane], you can use
+`--destroy-control-plane --force` instead to skip these steps when the API is not
+reachable.
 
 Docker and Kubernetes binaries are not removed by the `reset` command.
 Optionally, if you want to remove the Kubernetes binaries (`kubeadm`,
@@ -57,3 +90,5 @@ Routes created by kube-controller-manager using cloud console before running
 ```bash
 terraform destroy
 ```
+
+[managed-control-plane]: {{< ref "../managed-control-plane" >}}
