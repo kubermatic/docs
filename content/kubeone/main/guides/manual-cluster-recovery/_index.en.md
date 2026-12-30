@@ -133,7 +133,7 @@ files:
 
 ```
 backup
-├── ip-172-31-122-61.eu-west-3.compute.internal-snapshot.db
+├── etcd-snapshot.db
 └── pki
     ├── etcd
     │   ├── ca.crt
@@ -312,71 +312,55 @@ sudo chown -R root:root /etc/kubernetes
 
 ### Restore the etcd backup
 
-The easiest way to restore the etcd snapshot is to run a Docker container using
-the etcd image which comes with `etcdctl`. In this case, we can use the same
-etcd image as used by Kubernetes.
+The easiest way to restore the etcd snapshot is to run a container using the
+etcd image, which comes with `etcdutl`. We can use the same etcd image as used by
+Kubernetes. The container is started using `ctr`, which is installed along with
+containerd.
 
 Inside the container, we'll mount the `/var/lib` directory, as the etcd data
 is by default located in the `/var/lib/etcd` directory. Besides the `/var/lib`
 directory, we need to mount the backup directory and provide some information
 about the cluster and the node.
 
-Run the following command. Make sure to provide the correct hostname and IP
-address.
-
 {{% notice tip %}}
-It's advised to use the same etcd `major.minor` version as used for creating
-the snapshot.
+It's advised to use the same etcd `major.minor` version as used by the cluster
+when the snapshot was created. To ensure that, recreate the cluster using the same
+Kubernetes version as the old cluster, and upgrade it after the recovery if needed.
 {{% /notice %}}
 
+First, get the etcd image used by the installed Kubernetes version, and pull it:
+
 ```bash
-# NOTE: Nowadays, with latest kubeadm based kubernetes installations, docker is not installed out of the box on the control plane machines. If you do not have docker installed and only have ctr command available in the control plane node.. then follow commands after docker command
+ETCD_IMAGE=$(kubeadm config images list --kubernetes-version "$(kubeadm version -o short)" | grep '/etcd:')
+echo "$ETCD_IMAGE" # e.g. registry.k8s.io/etcd:3.7.0-0 for Kubernetes 1.37.2
 
-sudo docker run --rm \
-    -v $HOME/backup:/backup \
-    -v /var/lib:/var/lib \
-    -e ETCDCTL_API=3 \
-    k8s.gcr.io/etcd:3.5.9-0 \
-    etcdctl \
-    snapshot restore \
-    --data-dir=/var/lib/etcd \
-    --name=<<INSTANCE-HOSTNAME-FQDN>> \
-    --initial-advertise-peer-urls=https://<<LEADER-PRIVATE-IP-ADDRESS>>:2380 \
-    --initial-cluster=<<INSTANCE-HOSTNAME-FQDN>>=https://<<LEADER-PRIVATE-IP-ADDRESS>>:2380 \
-    /backup/etcd-snapshot.db
-
-# Run same container as above but using ctr command
-# Ensure to pull the right image of etcd that you refer in ctr run subsequently
-sudo ctr image pull registry.k8s.io/etcd:3.5.9-0
-sudo ctr run --rm \
-    --mount type=bind,src=$HOME/backup,dst=/backup,options=rbind:ro \
-    --mount type=bind,src=/var/lib,dst=/var/lib,options=rbind:rw \
-    --env ETCDCTL_API=3 \
-    registry.k8s.io/etcd:3.5.9-0 \
-    sh etcdctl \
-    snapshot restore \
-    --data-dir=/var/lib/etcd \
-    --name=<<INSTANCE-HOSTNAME-FQDN>> \
-    --initial-advertise-peer-urls=https://<<LEADER-PRIVATE-IP-ADDRESS>>:2380 \
-    --initial-cluster=<<INSTANCE-HOSTNAME-FQDN>>=https://<<LEADER-PRIVATE-IP-ADDRESS>>:2380 \
-    /backup/etcd-snapshot.db
-
-# e.g.
-sudo ctr image pull registry.k8s.io/etcd:3.5.9-0
-sudo ctr run --rm \
-    --mount type=bind,src=$HOME/backup,dst=/backup,options=rbind:ro \
-    --mount type=bind,src=/var/lib,dst=/var/lib,options=rbind:rw \
-    --env ETCDCTL_API=3 \
-    registry.k8s.io/etcd:3.5.9-0 \
-    sh etcdctl \
-    snapshot restore \
-    --data-dir=/var/lib/etcd \
-    --name=dev-cp-1 \
-    --initial-advertise-peer-urls=https://10.5.0.1:2380 \
-    --initial-cluster=dev-cp-1=https://10.5.0.1:2380 \
-    /backup/etcd-snapshot.db
-
+sudo ctr image pull "$ETCD_IMAGE"
 ```
+
+Then, restore the snapshot. Make sure to provide the correct hostname and IP
+address of the leader instance. The `/var/lib/etcd` directory must be empty or not
+exist, otherwise the command fails.
+
+```bash
+NODE_NAME="<<INSTANCE-HOSTNAME-FQDN>>"     # e.g. dev-cp-1
+NODE_IP="<<LEADER-PRIVATE-IP-ADDRESS>>"    # e.g. 10.5.0.1
+
+sudo ctr run --rm \
+    --mount type=bind,src=$HOME/backup,dst=/backup,options=rbind:ro \
+    --mount type=bind,src=/var/lib,dst=/var/lib,options=rbind:rw \
+    "$ETCD_IMAGE" \
+    etcd-restore \
+    etcdutl snapshot restore /backup/etcd-snapshot.db \
+    --data-dir=/var/lib/etcd \
+    --name="$NODE_NAME" \
+    --initial-advertise-peer-urls="https://$NODE_IP:2380" \
+    --initial-cluster="$NODE_NAME=https://$NODE_IP:2380"
+```
+
+{{% notice note %}}
+`etcdctl snapshot restore`, which was used for this step before, has been removed
+in etcd 3.6.
+{{% /notice %}}
 
 After the command is done, etcd data will be in the place. Other nodes will get
 the data when they join the etcd cluster.
