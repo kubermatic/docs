@@ -45,7 +45,7 @@ running using the `kubeone version` command.
 ## Upgrading The Cluster
 
 You need to update the KubeOne configuration manifest to use the desired
-Kubernetes version by changing the `versions.Kubernetes` field. It is possible
+Kubernetes version by changing the `versions.kubernetes` field. It is possible
 to upgrade only to the next minor release, or to any patch release as long as
 the minor version is same or the next one.
 
@@ -149,9 +149,38 @@ INFO[14:04:37 CEST] Waiting for machine-controller to come up…
 INFO[14:05:03 CEST] Upgrade MachineDeployments…
 ```
 
-If the upgrade process fails, it's recommended to continue manually and resolve
-errors. In this case the `kubeone.io/upgrade-in-progress` label will prevent
-you from running KubeOne again but you can ignore it using the `--force` flag.
+### Recovering From a Failed Upgrade
+
+If the upgrade process fails, first resolve the errors that caused the failure.
+The node that was being upgraded keeps the `kubeone.io/upgrade-in-progress` label,
+which prevents you from running the upgrade again. The `--force-upgrade` flag
+doesn't skip this check, so you have to remove the label manually.
+
+Make sure that no other KubeOne process is upgrading the cluster, and find the
+nodes that have the label:
+
+```bash
+kubectl get nodes -l kubeone.io/upgrade-in-progress
+```
+
+Remove the label from those nodes:
+
+```bash
+kubectl label node <node-name> kubeone.io/upgrade-in-progress-
+```
+
+Then, run the upgrade again using the `--force-upgrade` flag. The flag is needed
+because some of the control plane nodes might be already upgraded, in which case
+the version checks fail:
+
+```bash
+kubeone apply --manifest kubeone.yaml -t tf.json --force-upgrade
+```
+
+If you used the `--upgrade-machine-deployments` flag for the failed upgrade, add it
+to this command as well. KubeOne drains nodes before upgrading them, so check that
+no node is left with the `SchedulingDisabled` status once the upgrade is done. You
+can make such a node schedulable again using `kubectl uncordon <node-name>`.
 
 ## Changing Cluster Properties Using `kubeone apply --force-upgrade`
 
@@ -165,8 +194,10 @@ cluster), and then run the `apply` command with the `--force-upgrade` flag:
 kubeone apply --manifest kubeone.yaml -t tf.json --force-upgrade
 ```
 
-The `--force-upgrade` flag instructs KubeOne to ignore the preflight errors, including
-the error saying that you're trying to upgrade to the already running version.
+The `--force-upgrade` flag instructs KubeOne to ignore the version-related preflight
+errors, including the error saying that you're trying to upgrade to the already
+running version. Other preflight checks, such as that all control plane nodes are
+ready and that there's no upgrade in progress, must still pass.
 At the upgrade time, KubeOne ensures that the actual cluster configuration
 matches the expected configuration, and therefore the `apply --force-upgrade`
 command can be used to modify cluster properties.
