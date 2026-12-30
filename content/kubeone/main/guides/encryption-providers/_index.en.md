@@ -53,7 +53,7 @@ resources:
   - aescbc:
       keys:
       - name: kubeone-xkau31
-       secret: 6utsip/8CJ1GFQpM6iWq4oL2z2g8tJ5UkGbIgkSWAAc=
+        secret: 6utsip/8CJ1GFQpM6iWq4oL2z2g8tJ5UkGbIgkSWAAc=
   - identity: {}
   resources:
   - secrets
@@ -108,7 +108,7 @@ kubeone apply --manifest kubeone.yaml --tfjson output.json --force-upgrade --rot
 ```
 
 {{% notice note %}}
-Similar to how enable/disable work, to rotate they key, you need to use the
+Similar to how enable/disable work, to rotate the key, you need to use the
 `--force-upgrade` flag as well.
 {{% /notice %}}
 
@@ -121,8 +121,8 @@ KubeOne allows advanced users to manage their own configuration as well,
 for advanced use cases such as specifying multiple resources to encrypt,
 using multiple key providers or using an external KMS.
 
-However, unlink the managed configuration, for custom configuration files,
-KubeOne only push the configuration file the control plane nodes and manage the
+However, unlike the managed configuration, for custom configuration files,
+KubeOne only pushes the configuration file to the control plane nodes and manages the
 kube-apiserver flags. It will not handle the content of the configuration file.
 This means that managed key rotation is not supported with custom
 configuration.
@@ -159,14 +159,14 @@ features:
 ```
 ### Using an external KMS Provider
 
-It is possible to use KubeOne to configure your Kubernetes cluster to use an external [Key Management System][Key-Management-System]. This provides an additional layer of security since it doesn't require storing the a plain text key on control plane nodes.
+It is possible to use KubeOne to configure your Kubernetes cluster to use an external [Key Management System][Key-Management-System]. This provides an additional layer of security since it doesn't require storing a plain text key on control plane nodes.
 
 Kubernetes requires using a KMS plugin to be able to communicate with the external KMS providers. Most cloud providers have KMS plugin implementations to allow Kubernetes to use their KMS services. For example:
 - [AWS Encryption Provider][AWS-Encryption-Provider]
 - [Azure KMS Plugin][Azure-KMS-Plugin]
 - [Google Cloud KMS plugin][Google-Cloud-KMS-plugin]
 
-Kubernetes communicates with the KMS Encryption Provider through a unix socket. For this to work, the cluster administrator needs to deploy KMS plugin on all control plane nodes. The plugin can be deployed as binary, a standalone docker container, a static pod or as a Daemonset configured to run only the control plan nodes. KubeOne will detect the unix socket path from the custom configuration and add a bind-mount to the KubeAPI static pod to allow it to communicate to the KMS plugins.
+Kubernetes communicates with the KMS Encryption Provider through a unix socket. For this to work, the cluster administrator needs to deploy KMS plugin on all control plane nodes. The plugin can be deployed as binary, a standalone docker container, a static pod or as a Daemonset configured to run only on the control plane nodes. KubeOne will detect the unix socket path from the custom configuration and add a bind-mount to the KubeAPI static pod to allow it to communicate to the KMS plugins.
 
 An example of custom encryption providers configuration to enable AWS Encryption Provider would look like this:
 
@@ -188,13 +188,20 @@ features:
         - resources:
           - secrets
           providers:
-          - identity: {}
           - kms:
+              apiVersion: v2
               name: aws-encryption-provider
               endpoint: unix:///var/run/kmsplugin/socket.sock
-              cachesize: 1000
               timeout: 3s
+          - identity: {}
 ```
+
+The order of providers is important. Kubernetes encrypts new data using the first
+provider in the list, while the other providers are only used to read existing
+data. If `identity` is the first provider, secrets are stored unencrypted.
+
+The KMS plugin must support the KMS v2 API. Kubernetes disables the deprecated
+KMS v1 API by default, and it uses v1 if `apiVersion` is not set.
 
 
 ## A Note About Backups
