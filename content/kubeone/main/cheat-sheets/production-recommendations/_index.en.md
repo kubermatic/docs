@@ -6,26 +6,28 @@ weight = 1
 
 ## AWS
 
-### ami_id
+### ami
 
 {{% notice warning %}}
 It's very important to set this Terraform variable to avoid future Terraform attempts to recreate your control plane
 instance.
 {{% /notice %}}
 
-This can be set **after** initial `terraform apply`, and you can find its initial discovered values in your Terraform state by
-using:
+By default, the example Terraform configs use the latest available AMI. Once a newer AMI is released, the next
+`terraform apply` replaces all instances that use the old one, including the control plane.
+
+This can be set **after** initial `terraform apply`, and you can find the AMI used by your control plane instances in your
+Terraform state by using:
 
 ```bash
-terraform state show data.aws_ami.ami
+terraform state show 'aws_instance.control_plane[0]'
 ```
 
 Example output:
 ```terraform
-# data.aws_ami.ami:
-data "aws_ami" "ami" {
-    ...
-    id                    = "ami-00f6fb16625871821"
+# aws_instance.control_plane[0]:
+resource "aws_instance" "control_plane" {
+    ami                   = "ami-00f6fb16625871821"
     ...
 ```
 
@@ -33,8 +35,10 @@ This example AMI ID is `"ami-00f6fb16625871821"`, in your case it may be differe
 
 In the terraform.tfvars file:
 ```terraform
-ami_id = "ami-00f6fb16625871821"
+ami = "ami-00f6fb16625871821"
 ```
+
+Run `terraform plan` afterwards to confirm that no instances are going to be replaced.
 
 ### internal_api_lb
 
@@ -62,6 +66,6 @@ The resulting `terraform.tfvars` will now include the following variables:
 
 ```terraform
 cluster_name    = "my-cool-cluster"
-ami_id          = "ami-00f6fb16625871821"
+ami             = "ami-00f6fb16625871821"
 internal_api_lb = true
 ```
