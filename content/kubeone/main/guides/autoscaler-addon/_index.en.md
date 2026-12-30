@@ -234,7 +234,7 @@ That is it! You have successfully deployed Kubernetes autoscaler on the KubeOne 
 [machine-controller]: {{< ref "../../guides/machine-controller/" >}}
 [addons]: {{< ref "../../guides/addons/" >}}
 [cluster-creation]: {{< ref "../../tutorials/creating-clusters/" >}}
-[step-5]: {{< ref "../../tutorials/creating-clusters/#step-5" >}}
-[embedded-addons]: {{< ref "../../guides/addons/#overriding-embedded-eddons" >}}
+[step-5]: {{< ref "../../tutorials/creating-clusters/#step-5--provisioning-the-cluster" >}}
+[embedded-addons]: {{< ref "../../guides/addons/#overriding-embedded-addons" >}}
 [ca-faq]: https://github.com/kubernetes/autoscaler/blob/master/cluster-autoscaler/FAQ.md
 [ca-faq-what-is]: https://github.com/kubernetes/autoscaler/blob/master/cluster-autoscaler/FAQ.md#what-is-cluster-autoscaler

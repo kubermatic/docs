@@ -177,4 +177,4 @@ can resolve it in one of the following ways:
 [centos-eol]: https://www.centos.org/centos-linux-eol/
 [addons-api]: {{< ref "../../../guides/addons" >}}
 [addons]: https://github.com/kubermatic/kubeone/tree/main/addons
-[addons-override]: {{< ref "../../../guides/addons#overriding-embedded-eddons" >}}
+[addons-override]: {{< ref "../../../guides/addons#overriding-embedded-addons" >}}

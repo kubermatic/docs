@@ -738,7 +738,7 @@ cloudProvider:
 {{% tab name="KubeVirt" %}}
 `external: true` instructs KubeOne to deploy the
 [KubeVirt Cloud Controller Manager](https://github.com/kubevirt/cloud-provider-kubevirt).
-KubeOne also deploys the [KubeVirt CSI driver][kubevirt-csi].
+KubeOne also deploys the [KubeVirt CSI driver]({{< ref "../../guides/kubevirt-csi" >}}).
 
 There's no Terraform state on KubeVirt, so the manifest describes the control
 plane VMs with `controlPlane.nodeSets`, and KubeOne creates them in the
@@ -820,7 +820,7 @@ Instead of `-t tf.json`, run `kubeone apply` without the Terraform state:
 kubeone apply -m kubeone.yaml
 ```
 
-See the [KubeVirt Managed Control Plane tutorial]{{< ref "../managed-control-plane/kubevirt" >}}
+See the [KubeVirt Managed Control Plane tutorial]({{< ref "../managed-control-plane/kubevirt" >}})
 for all options.
 {{% /tab %}}
 {{% tab name="Nutanix" %}}
@@ -1141,5 +1141,4 @@ and recommendations.
 [unprovisioning-clusters]: {{< ref "../unprovisioning-clusters" >}}
 [production-recommendations]: {{< ref "../../cheat-sheets/production-recommendations" >}}
 [create-cluster-oidc]: {{< ref "../creating-clusters-oidc" >}}
-[kubevirt-csi]: {{< ref "../../guides/kubevirt-csi" >}}
 [maintenance mode]: https://kubernetes.io/releases/patch-releases/#support-period

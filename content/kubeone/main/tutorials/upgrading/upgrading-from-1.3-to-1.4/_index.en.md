@@ -148,5 +148,7 @@ switching to the upstream Kubernetes instead.
 [changelog]: https://github.com/kubermatic/kubeone/blob/main/CHANGELOG.md#v140
 [v1beta2]: {{< ref "../../../guides/api-migration" >}}
 [compatibility]: {{< ref "../../../architecture/compatibility" >}}
+[addons-api]: {{< ref "../../../guides/addons" >}}
+[addons-override]: {{< ref "../../../guides/addons#overriding-embedded-addons" >}}
 [centos-eol]: https://www.centos.org/centos-linux-eol/
 [addons]: https://github.com/kubermatic/kubeone/tree/main/addons

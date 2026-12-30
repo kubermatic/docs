@@ -129,7 +129,7 @@ To restore a cluster from a snapshot, follow the [Manual Cluster Recovery][manua
 
 {{% notice note %}}
 This command takes a one-off snapshot. For regular, scheduled backups, use the
-[`backups-restic` addon][addons-backup].
+[`backups-restic` addon]({{< ref "../../examples/addons-backup" >}}).
 {{% /notice %}}
 
 ## Configuring Etcd
@@ -205,4 +205,3 @@ Existing clusters get the environment variables the next time their control plan
 by running `kubeone apply --force-upgrade` or by upgrading Kubernetes.
 
 [manual-cluster-recovery]: {{< ref "../manual-cluster-recovery" >}}
-[addons-backup]: {{< ref "../../examples/addons-backup" >}}

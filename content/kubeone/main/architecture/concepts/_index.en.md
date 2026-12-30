@@ -169,4 +169,4 @@ MachineSets/Machines and allow advanced use cases such as rolling updates.
 [cluster-api-book]: https://cluster-api.sigs.k8s.io/
 [cluster-provisioning]: {{< ref "#cluster-provisioning-and-management" >}}
 [operating-system-manager]: https://github.com/kubermatic/operating-system-manager
-[terraform-integration-nodes]: {{< ref "../../references/terraform-integration/#kubeone_nodes-reference" >}}
+[terraform-integration-nodes]: {{< ref "../../references/terraform-integration/#kubeone_workers-reference" >}}
