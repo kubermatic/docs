@@ -163,6 +163,19 @@ Manager.
 #
 
 {{% /tab %}}
+{{% tab name="KubeVirt" %}}
+You need a kubeconfig for the KubeVirt infrastructure cluster. KubeOne uses it
+to create the control plane VMs, machine-controller uses it to create the
+worker nodes, and the KubeVirt Cloud Controller Manager and CSI driver use it
+to manage resources in the infra cluster.
+
+| Environment Variable  | Description                                                                 |
+| --------------------- | --------------------------------------------------------------------------- |
+| `KUBEVIRT_KUBECONFIG` | The kubeconfig of the KubeVirt infra cluster (plain or base64-encoded YAML) |
+
+#
+
+{{% /tab %}}
 {{% tab name="Nutanix" %}}
 The following environment variables are needed by Terraform for creating the
 infrastructure and for machine-controller to create the worker nodes.
@@ -173,9 +186,6 @@ infrastructure and for machine-controller to create the worker nodes.
 | `NUTANIX_PORT`        | The Nutanix API (Prism Central) port |
 | `NUTANIX_USERNAME`    | The username of the Nutanix user |
 | `NUTANIX_PASSWORD`    | The password of the Nutanix user |
-| `NUTANIX_PE_ENDPOINT` | The Nutanix Prism Element endpoint (required by CSI driver) |
-| `NUTANIX_PE_USERNAME` | The username of the Prism Element user (might be different than the Prism Central user) |
-| `NUTANIX_PE_PASSWORD` | The password of the Prism Element user (might be different than the Prism Central user) |
 
 Besides that, the following environment variables are available, but optional.
 
@@ -192,14 +202,65 @@ Besides that, the following environment variables are available, but optional.
 The following environment variables are needed by Terraform for creating the
 infrastructure and for machine-controller to create the worker nodes.
 
-| Environment Variable | Description                           |
-| -------------------- | ------------------------------------- |
-| `OS_AUTH_URL`        | The URL of OpenStack Identity Service |
-| `OS_USERNAME`        | The username of the OpenStack user    |
-| `OS_PASSWORD`        | The password of the OpenStack user    |
-| `OS_DOMAIN_NAME`     | The name of the OpenStack domain      |
-| `OS_TENANT_ID`       | The ID of the OpenStack tenant        |
-| `OS_TENANT_NAME`     | The name of the OpenStack tenant      |
+Specify either the user credentials or the application credentials.
+
+**User credentials:**
+
+| Environment Variable | Description                                                            |
+| -------------------- | ---------------------------------------------------------------------- |
+| `OS_AUTH_URL`        | The URL of OpenStack Identity Service                                  |
+| `OS_USERNAME`        | The username of the OpenStack user                                     |
+| `OS_PASSWORD`        | The password of the OpenStack user                                     |
+| `OS_REGION_NAME`     | The name of the OpenStack region                                       |
+| `OS_DOMAIN_NAME`     | The name of the OpenStack domain                                       |
+| `OS_TENANT_ID`       | The ID of the OpenStack tenant (required if `OS_TENANT_NAME` is unset) |
+| `OS_TENANT_NAME`     | The name of the OpenStack tenant (required if `OS_TENANT_ID` is unset) |
+
+**Application credentials:**
+
+| Environment Variable               | Description                                                             |
+| ---------------------------------- | ----------------------------------------------------------------------- |
+| `OS_AUTH_URL`                      | The URL of OpenStack Identity Service                                   |
+| `OS_REGION_NAME`                   | The name of the OpenStack region                                        |
+| `OS_APPLICATION_CREDENTIAL_ID`     | The application credential ID for OpenStack                             |
+| `OS_APPLICATION_CREDENTIAL_SECRET` | The application credential secret for OpenStack                         |
+| `OS_AUTH_TYPE`                     | The auth type for OpenStack; should be set to `v3applicationcredential` |
+
+If you're using application credentials, make sure that `OS_USERNAME` and
+`OS_PASSWORD` are not set. KubeOne fails if it finds both types of credentials.
+
+See
+[OpenStack Application Credentials](https://docs.openstack.org/keystone/latest/user/application_credentials.html)
+for more details.
+
+#
+
+{{% /tab %}}
+{{% tab name="VMware Cloud Director" %}}
+The following environment variables are needed by machine-controller for
+creating the worker nodes.
+
+For the Terraform reference, please take a look at
+[VMware Cloud Director provider docs](https://registry.terraform.io/providers/vmware/vcd/latest/docs#argument-reference)
+
+| Environment Variable | Description                                                  |
+| -------------------- | ------------------------------------------------------------ |
+| `VCD_ORG`            | The organization to use for VMware Cloud Director            |
+| `VCD_URL`            | The endpoint of the VMware Cloud Director setup              |
+| `VCD_VDC`            | The virtual data center to use for VMware Cloud Director     |
+| `VCD_USER`           | The username of the VMware Cloud Director user               |
+| `VCD_PASSWORD`       | The password of the VMware Cloud Director user               |
+| `VCD_API_TOKEN`      | The API token, used instead of `VCD_USER` and `VCD_PASSWORD` |
+
+Set either `VCD_USER` and `VCD_PASSWORD`, or `VCD_API_TOKEN`. KubeOne fails if it
+finds both types of credentials. If you use the API token with Terraform, also set
+`VCD_AUTH_TYPE` to `api_token`.
+
+Besides that, the following environment variable is available, but optional.
+
+| Environment Variable       | Description                                                                     |
+| -------------------------- | ------------------------------------------------------------------------------- |
+| `VCD_ALLOW_UNVERIFIED_SSL` | Allow connecting to VMware Cloud Director without verifying the TLS certificate |
 
 #
 
