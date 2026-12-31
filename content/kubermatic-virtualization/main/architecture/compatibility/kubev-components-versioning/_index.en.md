@@ -23,6 +23,9 @@ on security and reliability of provided software and therefore releases updates 
 |                Rook                 | v1.20.9  |
 |                Ceph                 | v20.2.4  |
 |              Forklift               | v2.12.1  |
+|            Descheduler              | v0.34.0  |
 
 In [KDP mode]({{< ref "../../../kdp-integration" >}}), the same layer and nested installations also install KDP v1.2.1
 with kcp v0.32.3.
+
+The Descheduler is installed only with [VM rebalancing]({{< ref "../../../tutorials-howtos/vm-rebalancing" >}}) enabled.

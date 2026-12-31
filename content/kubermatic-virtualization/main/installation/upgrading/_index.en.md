@@ -34,6 +34,10 @@ Keep your `cluster.yaml` under version control and treat it as the single source
 [Declarative Installation]({{< ref "../declarative-installation/" >}}) for the full
 configuration reference.
 
+With [VM rebalancing]({{< ref "../../tutorials-howtos/vm-rebalancing" >}}) enabled, `apply` pauses
+it while it drains the nodes and resumes it at the end of the run. If the upgrade fails,
+rebalancing stays paused until the next successful `apply`.
+
 ### Upgrade One Minor Version at a Time
 
 Upgrade sequentially through minor versions (for example `v1.1.x` → `v1.2.x`) and read the
