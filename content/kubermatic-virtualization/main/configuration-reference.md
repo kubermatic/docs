@@ -85,7 +85,7 @@ Every node entry (control plane and worker alike) supports the following fields:
 
 | Field | Required | Default | Description |
 |---|---|---|---|
-| `address` | Yes | — | Internal RFC-1918 IP address of the node. Must be reachable from the machine running `kubermatic-virtualization apply`. |
+| `address` | Yes | — | Internal RFC-1918 IP address of the node. Must be reachable from the machine running `kubermatic-virtualization apply`. No two nodes can share an address. |
 | `sshUsername` | No | `root` | SSH login username. |
 | `sshPrivateKeyFile` | No | `""` | Path to a plaintext (unencrypted) private key file. |
 | `labels` | No | `{}` | Kubernetes node labels to apply or remove. |
