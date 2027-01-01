@@ -188,7 +188,8 @@ HostConfig describes a single control plane or worker node.
 | ----- | ----------- | ------ | -------- |
 | address | Address is internal RFC-1918 IP address. | string | true |
 | sshUsername | SSHUsername is system login name. Default value is \"root\". | string | false |
-| sshPrivateKeyFile | SSHPrivateKeyFile is path to the file with PRIVATE AND CLEANTEXT ssh key. Default value is \"\". | string | false |
+| sshPrivateKeyFile | SSHPrivateKeyFile is the path to an unencrypted SSH private key. A key protected by a passphrase is not supported here: leave the field out and load the key into an SSH agent instead. Without sshPrivateKeyFile the installer authenticates with the keys of the SSH agent named by sshAgentSocket. Default value is \"\". | string | false |
+| sshAgentSocket | SSHAgentSocket is the path to the unix socket of the SSH agent, or \"env:\" followed by the name of the environment variable that holds the path. With sshPrivateKeyFile set as well, the installer offers the key file first and the agent's keys after it. Default value is \"env:SSH_AUTH_SOCK\" without sshPrivateKeyFile, \"\" with it. | string | false |
 | labels | Labels to be used to apply (or remove, with minus symbol suffix, see more kubectl help label) labels to/from node | map[string]string | false |
 | annotations | Annotations to be used to apply (or remove, with minus symbol suffix, see more kubectl help annotate) annotations to/from node | map[string]string | false |
 | tunnelInterface | TunnelInterface specifies the physical NIC used for Kube-OVN overlay tunnel traffic on this node. Must be a valid Linux network interface name (max 15 characters, alphanumeric with _, ., -). | string | false |

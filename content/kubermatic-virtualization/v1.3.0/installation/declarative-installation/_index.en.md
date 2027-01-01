@@ -49,6 +49,28 @@ export KUBEV_PASSWORD=mypassword
 kubev apply -f cluster.yaml
 ```
 
+### SSH Authentication
+
+The installer connects to every host over SSH. Each host authenticates in one of two ways:
+
+- **A key file**: set `sshPrivateKeyFile` to an unencrypted private key, as the examples below do.
+- **An SSH agent**: leave `sshPrivateKeyFile` out, and the installer uses the keys of the SSH agent in `SSH_AUTH_SOCK`. This is the way to use a passphrase-protected key.
+
+```bash
+eval "$(ssh-agent -s)"
+ssh-add /home/user/.ssh/cluster-key
+kubev apply -f cluster.yaml
+```
+
+```yaml
+controlPlane:
+  hosts:
+    - address: "192.168.1.10"
+      sshUsername: "ubuntu"
+```
+
+See [SSH Authentication]({{< ref "../../configuration-guide#ssh-authentication" >}}) in the Configuration Guide for the details.
+
 ### Minimal Configuration Example
 
 ```yaml
@@ -347,6 +369,20 @@ loadBalancer:
   # none: {}
 ```
 
+### SSH Authentication Errors
+
+**Error:** `could not open socket "env:SSH_AUTH_SOCK"`
+
+**Solution:** A host has no `sshPrivateKeyFile`, and `SSH_AUTH_SOCK` is not set in the shell that runs the installer. Set `sshPrivateKeyFile` to an unencrypted private key, or start an SSH agent and add the key to it:
+```bash
+eval "$(ssh-agent -s)"
+ssh-add /home/user/.ssh/id_rsa
+```
+
+**Error:** `ssh: unable to authenticate, attempted methods [none]`
+
+**Solution:** A host has no `sshPrivateKeyFile`, and the SSH agent holds no keys. Add the key with `ssh-add`, and confirm with `ssh-add -l`.
+
 ### Connection Issues
 
 **Error:** `failed to connect to host: connection refused`
@@ -355,6 +391,11 @@ loadBalancer:
 1. Verify SSH connectivity:
    ```bash
    ssh -i /home/user/.ssh/id_rsa ubuntu@192.168.1.10
+   ```
+
+   For a host without `sshPrivateKeyFile`, test with the keys of the SSH agent instead:
+   ```bash
+   ssh ubuntu@192.168.1.10
    ```
 
 2. Check firewall rules allow SSH (port 22)

@@ -91,20 +91,62 @@ Every node entry (control plane and worker alike) supports the following fields:
 |---|---|---|---|
 | `address` | Yes | — | Internal RFC-1918 IP address of the node. Must be reachable from the machine running `kubermatic-virtualization apply`. |
 | `sshUsername` | No | `root` | SSH login username. |
-| `sshPrivateKeyFile` | No | `""` | Path to a plaintext (unencrypted) private key file. |
+| `sshPrivateKeyFile` | No | `""` | Path to an unencrypted private key file. Without it, the installer authenticates with the keys of an SSH agent. See [SSH Authentication](#ssh-authentication). |
+| `sshAgentSocket` | No | `env:SSH_AUTH_SOCK` without `sshPrivateKeyFile` | The SSH agent to use: the path of its socket, or `env:` followed by the name of the environment variable that holds the path. See [SSH Authentication](#ssh-authentication). |
 | `labels` | No | `{}` | Kubernetes node labels to apply or remove. |
 | `annotations` | No | `{}` | Kubernetes node annotations to apply or remove. |
 | `tunnelInterface` | No | — | Per-node override for the Kube-OVN overlay NIC. See [Tunnel Interface](#tunnel-interface). |
 | `kubelet` | No | — | Per-node kubelet settings that override the cluster-wide `kubeletConfig`. See [Kubelet Configuration](#kubelet-configuration). |
 | `cephDevices` | No | — | The disks, partitions or LVM logical volumes of this node that Ceph takes, in place of `storage.ceph.deviceFilter`: kernel names such as `sdc`, or paths such as `/dev/disk/by-id/wwn-0x5000c500a1b2c3d4` or `/dev/ubuntu-vg/ceph`. Needs `storage.ceph`. See [Ceph](#ceph). |
 
-**SSH key requirements:**
-- The key file must exist on the machine running `kubermatic-virtualization apply` and be readable by the invoking user.
-- The corresponding public key must be present in `~/.ssh/authorized_keys` on each target node.
-- Recommended permissions: `chmod 600 /path/to/key`.
-- Passphrase-protected keys are not supported. Use `ssh-keygen -p` to strip a passphrase or generate a dedicated deployment key.
+#### SSH Authentication
 
-**Applying labels and annotations:**
+The installer logs in to each host with a key file or with the keys of an SSH agent. Either way, the matching public key must be present in `~/.ssh/authorized_keys` on each target node.
+
+**With a key file:**
+- `sshPrivateKeyFile` must exist on the machine running `kubermatic-virtualization apply` and be readable by the invoking user.
+- Recommended permissions: `chmod 600 /path/to/key`.
+- The key file must be unencrypted. To use a passphrase-protected key, load it into an SSH agent instead.
+
+**With an SSH agent:**
+
+A host without `sshPrivateKeyFile` is reached with the keys of the SSH agent whose socket is in the `SSH_AUTH_SOCK` environment variable. This is the way to use a passphrase-protected key: add it to the agent, and leave `sshPrivateKeyFile` out of the host.
+
+```bash
+eval "$(ssh-agent -s)"
+ssh-add /home/ops/.ssh/id_rsa
+kubermatic-virtualization apply -f cluster.yaml
+```
+
+```yaml
+controlPlane:
+  hosts:
+    - address: "192.168.1.10"
+      sshUsername: "ubuntu"
+```
+
+Before you run the installer, check that `ssh-add -l` lists the key. Run the installer as the user that owns the agent, since `sudo` does not pass `SSH_AUTH_SOCK` on by default. Every key the agent holds is offered to each host, so load only the deployment key: an agent with many keys can exceed the SSH server's `MaxAuthTries`. An agent started as above keeps the decrypted key until it exits, so stop it with `ssh-agent -k` when the installation is done.
+
+To use another agent, set `sshAgentSocket` on the host to the path of the agent's socket, or to `env:` followed by the name of the environment variable that holds the path:
+
+```yaml
+staticWorkers:
+  hosts:
+    - address: "192.168.1.20"
+      sshUsername: "ubuntu"
+      sshAgentSocket: "/run/user/1000/ssh-agent.socket"
+    - address: "192.168.1.21"
+      sshUsername: "ubuntu"
+      sshAgentSocket: "env:DEPLOY_SSH_AUTH_SOCK"
+```
+
+A host that sets both `sshPrivateKeyFile` and `sshAgentSocket` offers the key file first, and the agent's keys after it.
+
+`apply` and `reset` check each host's SSH settings before they connect to the nodes. They stop with an error that starts with the host's place in the file, such as `controlPlane.hosts[0]`, when the host has no key file and no SSH agent is available, when the agent's socket cannot be reached, when the host has no key file and its agent holds no keys, or when the key file is protected by a passphrase.
+
+The [nested cluster]({{< ref "../kdp-integration/installation/nested" >}}) mode of the KDP integration does not use an SSH agent. It needs `sshPrivateKeyFile` on the first control plane host, set to an unencrypted key. The check above does not cover it: with an agent only, the installation waits for the KDP VMs until it times out.
+
+#### Labels and Annotations
 
 Labels and annotations follow `kubectl label` / `kubectl annotate` semantics. To remove a key that was previously applied, suffix it with `-`:
 
