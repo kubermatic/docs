@@ -410,7 +410,7 @@ This chapter describes some potential problems that you may face in a KKP instal
 
 **Prometheus / Loki datasource for a user cluster is not available in the Grafana UI:**
 
-- Make sure you are switched to the proper Grafana Organization (see the “Switch between Grafana Organizations” section of this documentation)
+- Check that the [active Grafana organization]({{< relref "../user-guide/#switching-between-grafana-organizations" >}}) matches the KKP project that contains the cluster.
 - Make sure that user cluster Monitoring / Logging is enabled for the user cluster (In KKP UI, you should see green checkboxes on the Cluster Page):
 
 ![MLA UI - Cluster View](ui-cluster-view.png)

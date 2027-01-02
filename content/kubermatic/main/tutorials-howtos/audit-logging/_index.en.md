@@ -84,18 +84,18 @@ spec:
     sidecar:
       config:
         service:
-            Flush: 10
+          Flush: '10'
         filters:
           - Name: grep
-            Match: *
-            Regex: "user@example.com"
+            Match: '*'
+            Regex: log user@example[.]com
         outputs:
           - Name: forward
-            Match: *
+            Match: '*'
             Host: "fluentd.audit-forward.svc.cluster.local"
 ```
 
-This configures the fluentbit sidecar to flush incoming audit logs every 10 seconds, filters them by a string (`user@example.com`) and writes them to a manually deployed fluentd service available in-cluster.
+The Fluent Bit sidecar forwards only events whose `log` field contains `user@example.com` to the in-cluster Fluentd service every 10 seconds. Remove the `grep` filter to forward all events.
 
 ### Environment Variables in Audit Logging Configuration
 
@@ -117,31 +117,30 @@ spec:
           value: production
       config:
         service:
-            Flush: 10
+          Flush: '10'
         filters:
-          - Name: grep
-            Match: *
-            Regex: "${ENVIRONMENT}"
-          - Match: *
+          - Name: record_modifier
+            Match: '*'
+            Record: environment ${ENVIRONMENT}
+          - Match: '*'
             Name: record_modifier
             Record: usercluster ${CLUSTER_ID}
         outputs:
           - Name: stdout
-            Match: *
+            Match: '*'
 ```
 
-In this example, the environment variables `ENVIRONMENT` and `CLUSTER_ID` are expanded in the fluent-bit configuration, 
-making it easier to reuse configurations across different clusters or environments.
+The `record_modifier` filters add the values of `ENVIRONMENT` and `CLUSTER_ID` to each record as `environment` and `usercluster`.
 
 ### Audit Logs Source Identification
 
 Depending on your architecture, it might be advisable to use the sidecar configuration options to enrich logs with metadata, e.g. the cluster name. This is likely necessary to differentiate the source of your audit logs in a central storage location. This can be done via a filter plugin, like this:
 
 ```yaml
-# snippet, needs to be added to spec.auditLogging.sidecar
+# add this section under spec.auditLogging.sidecar.config
 filters:
   - Name: record_modifier
-    Match: *
+    Match: '*'
     Record: usercluster ${CLUSTER_ID}
 ```
 
@@ -169,25 +168,27 @@ Centrally define audit logging for **user-clusters** (via `auditLogging` in the 
 
 **Example**:
 
-```yaml  
-spec:  
-  auditLogging:  
-    enabled: true  
-    webhookBackend:  
+```yaml
+spec:
+  auditLogging:
+    enabled: true
+    webhookBackend:
       auditWebhookConfig:
         name: audit-webhook-backend-secret
         namespace: kubermatic
-      auditWebhookInitialBackoff: 15s 
-        sidecar:  
-      config:  
-        service:  
-          Flush: 10  # Flush interval (seconds)  
-        filters:  
-          - Name: grep  
-            Regex: "user@example.com"  # Filter sensitive data  
-        outputs:  
-          - Name: forward  
-            Host: "fluentd.audit-forward.svc.cluster.local"  # Forward logs  
+      auditWebhookInitialBackoff: 15s
+    sidecar:
+      config:
+        service:
+          Flush: '10'
+        filters:
+          - Name: record_modifier
+            Match: '*'
+            Record: usercluster ${CLUSTER_ID}
+        outputs:
+          - Name: forward
+            Match: '*'
+            Host: "fluentd.audit-forward.svc.cluster.local"
 ```
 
 ## Webhook Backend For Audit Logs
