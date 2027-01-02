@@ -95,11 +95,14 @@ Once monitoring and/or logging are enabled for a user cluster, users can access 
 
 ### Switching between Grafana Organizations
 
-Every KKP Project is mapped to a Grafana Organization with name of `<project-name>- <project-id>` respectively, and if users want to access metrics and logs of different user clusters which belong to different KKP Projects, they can navigate between different Grafana Organizations as shown below (in the bottom left corner of Grafana UI, navigate to your profile icon - > Current Org. -> Switch):
+Each KKP project you can access has a Grafana organization named `<project-name>-<project-id>`.
+To view metrics and logs for another project, switch to its organization.
 
-![Grafana UI - Organizations](images/ui-grafana-orgs.png)
+1. In Grafana, open the `Profile` menu.
+2. Select `Profile`.
+3. Under `Organizations`, find the project and click `Select organisation` in its row.
 
-![Grafana UI - Organizations](images/ui-grafana-orgs2.png)
+Grafana marks the active organization as `Current`. Switching organizations changes the available data sources.
 
 User’s permission in Grafana Organization is tied to the role in the KKP Project. The table below demonstrates the mapping between KKP role and Grafana Organization role:
 

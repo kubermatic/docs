@@ -19,7 +19,7 @@ The view can be split into several sections, as displayed in the picture below:
 
 ## Using Grafana
 
-Grafana installation included in User Cluster MLA installation contains some basic dashboards. When you log in to the Grafana instance, you get access to the same list of projects that you have access to in KKP. To switch between the projects, click on your profile picture at the bottom-left corner of Grafana sidebar, then choose `Switch organization` and choose the project you want to browse.
+User Cluster MLA includes Grafana dashboards for the projects you can access in KKP. To view another project, [switch Grafana organizations]({{< relref "../user-guide/#switching-between-grafana-organizations" >}}).
 
 In either of the dashboards shown in the section below, you can switch between different clusters created within the selected project (represented by the organization) by using the `datasource` dropdown in the dashboard.
 
